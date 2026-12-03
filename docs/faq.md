@@ -1,6 +1,24 @@
 # Frequently Asked Questions
 
-Engineering answers on reliability, order/trade tracking, crash recovery, safety controls, and train–serve parity in KeronisEngine.
+Engineering answers on reliability, order/trade tracking, crash recovery, safety controls, monitoring, and train–serve parity in KeronisEngine.
+
+## Motivation & Scope
+
+### Why open-source a production trading engine?
+
+Execution plumbing is not alpha—edge lives in signals, research, and models. Open-sourcing the engine doesn't give away proprietary strategies (those stay private out-of-tree via `-DKERONIS_STRATEGY_DIRS`), while making the core infrastructure cleaner, better audited, and useful to other systematic traders and engineers.
+
+### Is this actually used with real money, or is it a toy project?
+
+It is extracted directly from a live production trading stack running on commodity Linux servers. Only the proprietary strategies, trained models, and private credentials are excluded; the engine, market-data layer, `PaperExchange`, native signers, and `live_infra` runtime are the real code.
+
+### What is KeronisEngine *not* built for?
+
+- **Nanosecond FPGA / kernel-bypass colocation** on CME/Nasdaq ITCH/OUCH. It targets sub-millisecond to multi-hour systematic strategies on commodity Linux hardware.
+- **Model training or alpha discovery.** It ships no training framework—train in Python/PyTorch/LightGBM/etc., export to ONNX, and let the engine handle feature parity and execution.
+- **No-code retail trading.** Expect to write C++20 strategies (or use a coding agent against `llms-full.txt`).
+
+---
 
 ## Order Tracking, State & Crash Recovery
 
@@ -92,3 +110,38 @@ See [Core Primitives & Invariants](core-primitives.md) and [Live & Paper Trading
 No. The bundled strategies (`binance_onnx_perp`, `polymarket_digital`, `cross_venue_arb`, `sma_crossover`) are LLM-generated reference examples showing how to wire callbacks, locking, ONNX inference, and order construction—not profitable production alpha. You train your models in whatever stack you prefer (LightGBM, XGBoost, PyTorch, etc.) and export to `.onnx`.
 
 To keep your strategies and state machines private while pulling upstream updates, put them in your own directory or private repo, register them with `KERONIS_REGISTER_STRATEGY` / `KERONIS_REGISTER_STATE_MACHINE` / `KERONIS_REGISTER_ALT_DATA`, and pass `-DKERONIS_STRATEGY_DIRS="/path/to/private"` to CMake without forking this repository. See [Strategies](strategies.md).
+
+---
+
+## Venues, Equities & Practical Operations
+
+### How does cross-venue execution work (e.g. signal on Binance, execute on Polymarket or Hyperliquid)?
+
+Every strategy callback receives `Core::Engine&`, so it can read prices, books, or state machines from any subscribed venue (`engine.get_price(symbol, "binance", "swap")`, `StateMachineDispatcher::get_machine(...)`) while submitting orders on a different venue's `Core::TradeTicker`. See `polymarket_digital` and `cross_venue_arb` in [Strategies](strategies.md).
+
+### What happens when an exchange rate-limits you (HTTP 429 / 418)?
+
+`RateLimiter` (`src/cpp/packages/common/include/rate_limiter.h`) enforces per-`<exchange>:<market_type>` rate limits by combining reactive 429/418 cooldowns with fair non-blocking token-bucket pacing across request classes, alongside per-ticker order-frequency caps in `LiveTradeTicker`.
+
+### Why is there a Python proxy (`cpp_live_proxy`) if the engine is C++?
+
+Pragmatism. Latency-sensitive venues (Polymarket CLOB, Hyperliquid, Aster) run natively in C++/Rust directly inside `live_infra`. Long-tail CCXT exchanges (Binance, Bybit, OKX, Gate.io, Bitget, Coinbase) and US equities via Interactive Brokers (`ibapi`) live in the optional FastAPI `cpp_live_proxy` so you don't have to re-implement and maintain a dozen REST/WebSocket dialects in C++.
+
+### How are US equity stock splits and recycled tickers handled without lookahead bias?
+
+Tickers get recycled after delistings, so SEC filings and XBRL facts are keyed by immutable CIK via point-in-time `SymbolCikResolver` (`cik_for(symbol, as_of_ms)` refuses ambiguous overlaps). Stock splits are served point-in-time via `UsEquityStockSplitsModule` and applied in-memory via `OhlcvDataset::rescale_for_split(cutoff_ms, ratio)` without leaking future splits backward. See [Data & Alt-Data](data-and-alt-data.md).
+
+---
+
+## Monitoring, Control & AI Agents
+
+### How do I monitor a live engine and inspect or intervene without restarting?
+
+- **Structured telemetry:** `live_infra` writes periodic engine snapshots, fill markouts, fills, and health heartbeats to PostgreSQL (`engine_health`, `engine_metric`, `strategy_health`, `state_machine_health`, `order_fill`, `markout`, `portfolio_tick_light`), optionally publishes live log batches to NATS, and writes rotating local disk logs.
+- **Localhost HTTP control server:** Enable `ENABLE_ENGINE_CONTROL_SERVER=1` to inspect live orders, inventory, exposure, order books, and state machines over `/control/*` without restarting (mutating endpoints stay off unless `ENABLE_ENGINE_CONTROL_MUTATIONS=1`). See [Control Server API](control-server.md).
+- **Runtime interventions:** Durable control-plane instructions (`pull_quotes`, `resume_quotes`, `remove_trade`, `stop_making_markets`, `alt_data_changed`, `strategy_command`) go through Postgres `engine_signal`.
+- **Web dashboard:** A React dashboard for live monitoring is under consideration to be open-sourced as well.
+
+### How well does this work with AI coding agents?
+
+Well by design: [`/llms.txt`](https://engine.keronis.ai/llms.txt) and [`/llms-full.txt`](https://engine.keronis.ai/llms-full.txt) expose the full architecture, invariants, and APIs in one Markdown file; out-of-tree `-DKERONIS_STRATEGY_DIRS` lets an agent iterate on strategies and `StrategyStateMachine`s without modifying core engine files; and `create_bars`, `historical_feature_gen`, and `backtest_runner` give fast, deterministic offline feedback.
