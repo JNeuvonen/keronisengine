@@ -1,7 +1,7 @@
 ---
 const title = 'Architecture — KeronisEngine';
 const description =
-  'Module boundaries, data and restart persistence, live_infra StateUpdater runtime, standby handoff, and offline Parquet pipeline.';
+  'Module boundaries, data and restart persistence, single-process live runtime with zero-downtime restarts, and offline Parquet pipeline.';
 const GH = 'https://github.com/JNeuvonen/keronisengine/blob/main';
 
 const moduleGroups = [
@@ -830,7 +830,7 @@ const moduleGroups = [
       <section class="band" id="live-runtime">
         <div class="sec-head">
           <div class="kicker">02 · Live Runtime</div>
-          <h2>Single-process live topology &amp; standby handoff</h2>
+          <h2>Single-process runtime &amp; zero-downtime restarts</h2>
           <p class="sec-desc">
             <code>Live::StateUpdater</code> orchestrates public streams, order books, watchdogs,
             persistence, and execution in one Linux process with cron-managed zero-downtime restarts.
