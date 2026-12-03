@@ -51,7 +51,7 @@ Never trust a single WebSocket stream or a single REST error:
 
 - **Pre-trade risk:** `Core::RiskEngine` checks global, per-account, and per-symbol exposure and notional caps before constructing a valid `Core::Order`.
 - **Fail-closed startup:** If venue symbol metadata fails to load on boot, `SymbolInfoUnavailable` aborts strategy construction rather than starting a tickerless strategy that could orphan disk-restored trades.
-- **Cancel isolation:** `Core::Engine` runs fixed-size pools—`order_thread_pool` (default `64` workers, `ENGINE_ORDER_THREADS`) and `cancel_order_thread_pool` (default `32` workers, `ENGINE_CANCEL_THREADS`)—kept separate from `strategy_thread_pool` and `generate_predictions_thread_pool` (`ENGINE_STRATEGY_THREADS`, `ENGINE_PREDICTION_THREADS`, `ENGINE_PERIODIC_THREADS`). Fixed I/O pools avoid OS thread-spawn latency spikes during volatility bursts while providing enough in-flight concurrency for blocking REST calls (e.g., at 100 ms REST RTT, `32` cancel workers handle 32 simultaneous in-flight cancels or ~320 cancels/sec without queuing on multi-symbol quote pulls, and `64` order workers handle ~640 submits/sec) without letting an order burst block cancels.
+- **Cancel isolation:** `order_thread_pool` (default `64`, `ENGINE_ORDER_THREADS`) and `cancel_order_thread_pool` (default `32`, `ENGINE_CANCEL_THREADS`) are separate fixed pools from strategy and prediction workers, so an order burst cannot block cancels. At 100 ms REST RTT, `32` cancel workers handle ~320 cancels/sec without queuing on multi-symbol pulls (all pools are tunable via `ENGINE_*_THREADS`; see [Configuration](configuration.md)).
 
 ### How are floating-point rounding and PnL/quantity drift avoided?
 
