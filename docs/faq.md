@@ -8,13 +8,8 @@ Engineering answers on reliability, order/trade tracking, crash recovery, safety
 
 We believe the infrastructure around executing signals is becoming practically free in the era of AI—the real value lies in finding alpha, and executing it is no longer the hard part. Open-sourcing the engine doesn't give away proprietary strategies (those stay private out-of-tree via `-DKERONIS_STRATEGY_DIRS`), while making the core infrastructure cleaner, better audited, and useful to other systematic traders and engineers.
 
-### Is this actually used with real money, or is it a toy project?
-
-It is extracted directly from a live production trading stack running on commodity Linux servers. Only the proprietary strategies, trained models, and private credentials are excluded; the engine, market-data layer, `PaperExchange`, native signers, and `live_infra` runtime are the real code.
-
 ### What is KeronisEngine *not* built for?
 
-- **Nanosecond FPGA / kernel-bypass colocation** on CME/Nasdaq ITCH/OUCH. It targets sub-millisecond to multi-hour systematic strategies on commodity Linux hardware.
 - **Model training or alpha discovery.** It ships no training framework—train in Python/PyTorch/LightGBM/etc., export to ONNX, and let the engine handle feature parity and execution.
 - **No-code retail trading.** Expect to write C++20 strategies (or use a coding agent against `llms-full.txt`).
 
