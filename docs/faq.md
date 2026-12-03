@@ -140,7 +140,7 @@ Tickers get recycled after delistings, so SEC filings and XBRL facts are keyed b
 - **Structured telemetry:** `live_infra` writes periodic engine snapshots, fill markouts, fills, and health heartbeats to PostgreSQL (`engine_health`, `engine_metric`, `strategy_health`, `state_machine_health`, `order_fill`, `markout`, `portfolio_tick_light`), optionally publishes live log batches to NATS, and writes rotating local disk logs.
 - **Localhost HTTP control server:** Enable `ENABLE_ENGINE_CONTROL_SERVER=1` to inspect live orders, inventory, exposure, order books, and state machines over `/control/*` without restarting (mutating endpoints stay off unless `ENABLE_ENGINE_CONTROL_MUTATIONS=1`). See [Control Server API](control-server.md).
 - **Runtime interventions:** Durable control-plane instructions (`pull_quotes`, `resume_quotes`, `remove_trade`, `stop_making_markets`, `alt_data_changed`, `strategy_command`) go through Postgres `engine_signal`.
-- **Web dashboard:** A React dashboard for live monitoring is under consideration to be open-sourced as well.
+- **Web dashboard:** We're considering open-sourcing our React live-monitoring dashboard as well, though it's straightforward to build your own—either as a small local process reading the disk state files (or `engine_control_server`), or on a separate box querying the PostgreSQL trades, snapshots, and health tables that `live_infra` writes.
 
 ### How well does this work with AI coding agents?
 
