@@ -58,54 +58,6 @@ The seam between core trading logic and execution is `Core::TradeTicker`: in `li
 
 In live and paper deployments, `Live::StateUpdater` is the process orchestrator (`RunTradeLoop()`).
 
-```mermaid
-flowchart TB
-    subgraph MD ["market_data (independent module)"]
-        MSM["MarketDataStreamManager<br/>(coverage config + WS streams)"]
-        DS["DatasetsManager / OhlcvDataset<br/>(in-memory + Parquet)"]
-        SMD["StateMachineDispatcher<br/>(BlockingConcurrentQueue + thread)"]
-        SM["Registered StrategyStateMachines<br/>+ StateMachineSyncer (REST catch-up)"]
-        MSM --> DS
-        MSM --> SMD --> SM
-    end
-
-    subgraph SU ["live_infra — Live::StateUpdater"]
-        Q["live_event_queue_<br/>(BlockingConcurrentQueue)"]
-        CONS["live_event_consumer_loop<br/>(thread)"]
-        LOOP["RunTradeLoop()<br/>(watchdogs, DB hot-sync, QuoteHolds,<br/>disk recovery, reconciliation)"]
-        LTT["LiveTradeTicker<br/>(order submit / cancel)"]
-        PE["PaperExchange<br/>(dedicated thread)"]
-        EX["Native Signers<br/>(Hyperliquid Rust, Aster, Polymarket)<br/>or CCXT Proxy"]
-        ASM["AccountStreamManager<br/>(private user-data WS)"]
-    end
-
-    subgraph CORE ["trading_engine — Core::Engine"]
-        BOOK["RingBufferBook / BBA / Prices"]
-        STRAT["Core::Strategy + TradeTickers<br/>(registered strategy callbacks + ONNX)"]
-    end
-
-    PG[("PostgreSQL<br/>(strategy rows, snapshots, engine_health)")]
-    NATS[("NATS")]
-    DISK[("Local Disk<br/>(state recovery + SQLite handoff lock)")]
-    ECS["engine_control_server<br/>(localhost HTTP)"]
-
-    MSM -- "live_event_callback" --> Q --> CONS
-    CONS -- "BBA, L2, Polymarket" --> BOOK
-    CONS -- "trades" --> PE
-    SM -- "features" --> STRAT
-    BOOK --> STRAT
-    STRAT --> LTT
-    LTT -- "paper strategies" --> PE
-    LTT -- "live strategies" --> EX
-    PE -- "fills / cancels" --> CORE
-    ASM -- "fills / acks" --> CORE
-    LOOP <--> PG
-    LOOP <--> DISK
-    LOOP --> NATS
-    LOOP -- "reconcile / hot-sync / quote pulls" --> CORE
-    ECS <--> CORE
-```
-
 ### How the live process starts and hands off
 
 `live_infra` is designed for cron-managed zero-downtime restarts:
@@ -125,23 +77,6 @@ flowchart TB
 ## Offline pipeline (`create_bars`, `historical_feature_gen` & `backtest_runner`)
 
 None of the offline binaries use `live_infra`, PostgreSQL, or NATS. All three read partitioned Parquet files under `DATA_DIR_ROOT`, and `historical_feature_gen` / `backtest_runner` link the exact same `StrategyStateMachine` and `Core::Strategy` registries as live execution.
-
-```mermaid
-flowchart LR
-    PQ[("Partitioned Parquet<br/>OHLCV / Trades / L2")] --> HFG["historical_feature_gen<br/>(MergeIterator)"]
-    HFG --> SM1["StrategyStateMachine"]
-    SM1 --> TRAIN[("Parquet Feature Panels<br/>→ Train ONNX Model")]
-
-    PQ --> BT["backtest_runner<br/>(config.json + BacktestState)"]
-    TRAIN -. ".onnx" .-> ONNX["ONNX Runtime"]
-    BT --> DS2["DatasetsManager + RingBufferBook"]
-    BT --> SM2["Same StrategyStateMachine"]
-    SM2 --> ONNX
-    DS2 --> ENG["Core::Engine + BacktestTradeTicker"]
-    ONNX --> ENG
-    ENG --> BT
-    BT --> OUT["summary.json<br/>trades.json<br/>equity_curve.json"]
-```
 
 ### Parquet bar layout
 
