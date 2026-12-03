@@ -1,18 +1,8 @@
 # Architecture
 
-At a high level, KeronisEngine is three independent layers connected by thin seams:
+This page maps the core modules, where data and state live on disk, how `live_infra` handles zero-downtime restarts, and how the offline Parquet pipeline (`create_bars`, `historical_feature_gen`, `backtest_runner`) connects to live execution.
 
-```mermaid
-flowchart LR
-    D["1. Data & Features<br/>(market_data)"] --> E["2. Core Engine & Strategies<br/>(trading_engine + ONNX)"]
-    E --> X["3. Execution<br/>(BacktestState / PaperExchange / Live Venues)"]
-```
-
-- **Data & Features (`market_data`)** ingests live WebSockets or Parquet files, maintains OHLCV datasets, and updates registered streaming C++ `StrategyStateMachine`s. It knows nothing about orders or accounts.
-- **Core Engine & Strategies (`trading_engine`)** holds order books (`RingBufferBook`), best bid/ask (BBA) caches, inventory, risk limits, and your registered strategy callbacks + ONNX inference. It knows nothing about live sockets, PostgreSQL, or NATS.
-- **Execution (`backtest_runner` or `live_infra`)** plugs into `Core::TradeTicker`: `BacktestTradeTicker` routes orders into `BacktestState` offline, while `LiveTradeTicker` routes orders through `Live::StateUpdater` to `PaperExchange`, native venue signers, or a proxy.
-
-The rest of this page is the deep dive for engineers who want to understand the exact threading, memory layout, and live runtime mechanics.
+For class-level locking rules and threading contracts, see [Core Primitives & Invariants](core-primitives.md).
 
 ## Core modules, data & persistence
 
@@ -64,7 +54,7 @@ The seam between core trading logic and execution is `Core::TradeTicker`: in `li
 
 ---
 
-## Live runtime (`live_infra`)
+## Single-process runtime & zero-downtime restarts (`live_infra`)
 
 In live and paper deployments, `Live::StateUpdater` is the process orchestrator (`RunTradeLoop()`).
 
@@ -132,9 +122,9 @@ flowchart TB
 
 ---
 
-## Offline pipeline (`historical_feature_gen` & `backtest_runner`)
+## Offline pipeline (`create_bars`, `historical_feature_gen` & `backtest_runner`)
 
-Neither offline binary uses `live_infra`, PostgreSQL, or NATS. Both read partitioned Parquet files under `DATA_DIR_ROOT` and link the same `StrategyStateMachine` and `Core::Strategy` registries.
+None of the offline binaries use `live_infra`, PostgreSQL, or NATS. All three read partitioned Parquet files under `DATA_DIR_ROOT`, and `historical_feature_gen` / `backtest_runner` link the exact same `StrategyStateMachine` and `Core::Strategy` registries as live execution.
 
 ```mermaid
 flowchart LR
@@ -162,29 +152,3 @@ OHLCV bar datasets live under:
 ```
 
 Required columns (`ohlcv_dataset_tick.cpp`): `kline_open_time_ms` (int64), `kline_close_time_ms` (int64), `open_price`, `high_price`, `low_price`, `close_price`, `volume`, `quote_asset_volume` (float64), `number_of_trades` (int64), `taker_buy_base_volume`, `taker_buy_quote_volume` (float64).
-
----
-
-## Key internals
-
-### `RingBufferBook`
-
-Order books (`trading_engine/include/market_making/dtypes/ring_buffer_book.h`) use a flat tick-indexed array hashed by `tick_idx & mask` rather than `std::map`:
-
-- 16-byte POD slots (`uint32_t tick_tag`, `uint32_t updated_sec`, `double qty`); `tick_tag == 0` means empty, and tag mismatch rejects stale wrapped slots.
-- 64-bit occupancy bitmap so depth walks (`get_bid_depth`, `get_ask_depth`) skip empty ranges with `__builtin_ctzll`.
-- Heap-allocated with `std::make_unique_for_overwrite<RingPriceLevel[]>(N)` so untouched `mmap` pages take zero physical RAM until written.
-- Runtime `window_bits`: 19 bits (524K slots, 16 MB virtual) for exchange books, 10 bits (1024 slots, ~32 KB) for Polymarket.
-- Single-threaded `apply_bid` benchmarks at ~1.5 ns/op on an Intel Core Ultra 9 285K (`-O3 -fno-fast-math -ffp-contract=off -frounding-math`).
-
-### Fill simulation: `BacktestState` vs `PaperExchange`
-
-- **`BacktestState`** replays recorded Parquet events in timestamp order with configurable latency, maker/taker fees, swap leverage, and Polymarket queue-position notional (`order_queue_notional_accumulated`).
-- **`PaperExchange`** runs on its own thread inside `live_infra`. Each paper order is evaluated as a taker at `ack + latency` against live/recorded depth (with `PAPER_SLIPPAGE_BPS`, default `3`), and any resting remainder is evaluated as a maker against resting quotes and subsequent trade prints; canceling an order stops later prints from filling it.
-
-### Numerics and singleton notes
-
-- All C++ targets compile with `-fno-fast-math -fno-strict-aliasing -ffp-contract=off -frounding-math`.
-- Order quantities, fees, and realized PnL use `mpfr::mpreal` (`common/include/mpreal.h`), a clean-room Apache-2.0 wrapper over dynamically linked MPFR/GMP arbitrary-precision binary floating point.
-- `Core::Engine` is a process-wide singleton matching the one-process-per-host deployment model; unit tests reset state explicitly between cases.
-- `trading_engine` headers live under `include/market_making/` for historical continuity.

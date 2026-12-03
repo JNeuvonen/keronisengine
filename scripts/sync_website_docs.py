@@ -7,11 +7,10 @@ import sys
 from pathlib import Path
 
 # Map source docs/*.md -> (output filename under website/src/content/docs/, title, description)
-# Note: docs/architecture.md is rendered by the standalone website/src/pages/architecture.astro page
-# (and retained in docs/ for GitHub browsing and llms-full.txt).
 PAGES = {
     "index.md": ("docs.md", "Documentation", "Documentation hub for KeronisEngine: quickstart, strategies, streaming feature state machines, ONNX inference, and live operations."),
     "quickstart.md": ("quickstart.md", "Quickstart", "Build KeronisEngine natively on Linux with CMake/vcpkg, run unit tests, and execute the example backtest."),
+    "architecture.md": ("architecture.md", "Architecture", "Core modules, data and restart persistence, single-process live runtime with zero-downtime restarts, and offline Parquet pipeline."),
     "strategies.md": ("strategies.md", "Strategies", "Write and register out-of-tree C++20 strategies with KERONIS_REGISTER_STRATEGY and -DKERONIS_STRATEGY_DIRS."),
     "core-primitives.md": ("core-primitives.md", "Core Primitives & Invariants", "Ownership, threading contracts, locking rules, and sharp edges of OhlcvDataset, MarketDataStreams, Core::Engine, TradeTicker, StateUpdater, PaperExchange, and QuoteHolds."),
     "state-machines.md": ("state-machines.md", "State Machines & ONNX", "Build streaming C++ StrategyStateMachine feature engines and run sub-millisecond ONNX Runtime inference."),
@@ -87,11 +86,6 @@ def main() -> None:
     out_dir.mkdir(parents=True, exist_ok=True)
 
     verify_source_drift(root, docs_dir)
-
-    # Remove stale architecture.md if present so website/src/pages/architecture.astro owns /architecture/
-    stale_arch = out_dir / "architecture.md"
-    if stale_arch.exists():
-        stale_arch.unlink()
 
     for src_name, (out_name, title, desc) in PAGES.items():
         raw = (docs_dir / src_name).read_text(encoding="utf-8")

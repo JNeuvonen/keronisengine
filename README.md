@@ -52,7 +52,7 @@ Docs: **[engine.keronis.ai](https://engine.keronis.ai/)** ([Quickstart](https://
 - **[`EngineControl::Server`](src/cpp/packages/engine_control_server/include/engine_control_server/server.h)** — Embedded localhost HTTP server for inspecting live orders, inventory, and books, plus gated control endpoints.
 - **[`deploy/` Postgres Schema & Bootstrap](deploy/schema.sql)** — Relational schema and paper-trading seed templates for strategy configs, audit logs, and control-plane tables.
 
-> **Why local disk persistence for live state?** Active orders, trades, feature state-machine checkpoints, and restart handoff locks live on local disk rather than an external database. That minimizes hard dependencies on external services that can go down (such as a remote PostgreSQL server) and makes horizontal sharding trivial—each live box owns its own state internally. See [Architecture](https://engine.keronis.ai/architecture/#layers) for the full storage and restart-recovery breakdown.
+> **Why local disk persistence for live state?** Active orders, trades, feature state-machine checkpoints, and restart handoff locks live on local disk rather than an external database. That minimizes hard dependencies on external services that can go down (such as a remote PostgreSQL server) and makes horizontal sharding trivial—each live box owns its own state internally. See [Architecture](https://engine.keronis.ai/architecture/) for the full storage and restart-recovery breakdown.
 
 ## Documentation
 
