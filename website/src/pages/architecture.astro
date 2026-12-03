@@ -14,37 +14,31 @@ const moduleGroups = [
         name: 'Core::Engine',
         href: `${GH}/src/cpp/packages/trading_engine/include/market_making/engine.h`,
         owns: 'Central singleton orchestrating strategies, market events, order/fill/cancel acks, inventory, risk, and snapshots.',
-        excludes: 'Live sockets, venue signing, PostgreSQL, NATS',
+        storage: 'In-memory only (live state serialized by Live::StateUpdater).',
       },
       {
         name: 'Core::Strategy & StrategyRegistry',
         href: `${GH}/src/cpp/packages/trading_engine/include/market_making/strategy.h`,
         owns: 'Strategy config, per-symbol tickers, bound callbacks, and out-of-tree plugin registration (KERONIS_REGISTER_STRATEGY, -DKERONIS_STRATEGY_DIRS).',
-        excludes: 'Venue I/O, transport',
+        storage: 'Config loaded from Postgres (live) or config.json (backtest).',
       },
       {
         name: 'Core::TradeTicker',
         href: `${GH}/src/cpp/packages/trading_engine/include/market_making/ticker.h`,
         owns: 'Per-symbol trading state: active orders/trades, lock-free AtomicSignal, rate limits, and prediction-market outcome books.',
-        excludes: 'Live vs. backtest routing (delegated to subclasses)',
+        storage: 'In-memory; orders & trades persisted via Live::StateUpdater disk snapshots.',
       },
       {
         name: 'Core::OrderBook & RingBufferBook',
         href: `${GH}/src/cpp/packages/trading_engine/include/market_making/dtypes/ring_buffer_book.h`,
         owns: 'Tick-indexed flat-array L2 order book with seqlock BBA fast path and O(1) updates.',
-        excludes: 'Order routing, persistence',
+        storage: 'Ephemeral in-memory; rebuilt from venue WS snapshot on restart.',
       },
       {
         name: 'Core::RiskEngine',
         href: `${GH}/src/cpp/packages/trading_engine/include/market_making/dtypes/risk_engine.h`,
         owns: 'Pre-trade exposure and notional governor across global, account, and symbol levels.',
-        excludes: 'Venue I/O',
-      },
-      {
-        name: 'OrderPostingPolicy',
-        href: `${GH}/src/cpp/packages/strategies/common/order_posting_policy.h`,
-        owns: 'Pure deterministic order planner (Ladder, Touch, Marketable) shared across backtest and live.',
-        excludes: 'Network I/O, mutable engine state',
+        storage: 'Derived in-memory from restored orders, trades, and exchange inventory.',
       },
     ],
   },
@@ -57,25 +51,25 @@ const moduleGroups = [
         name: 'MarketDataStreams & MarketDataStreamManager',
         href: `${GH}/src/cpp/packages/market_data/include/market_data/market_data_streams.h`,
         owns: 'WebSocket feed manager, zero-allocation BBA pipeline, and declarative live coverage reloads (MarketDataCoverage).',
-        excludes: 'Orders, positions, accounts',
+        storage: 'Reads MARKET_DATA_COVERAGE_PATH JSON; stream health cached in local SQLite.',
       },
       {
-        name: 'BarAggregator & OhlcvDataset',
+        name: 'BarAggregator & OhlcvDataset (CLI: create_bars)',
         href: `${GH}/src/cpp/packages/market_data/include/market_data/bar_aggregator.h`,
         owns: 'Aggregates raw trade ticks into time, dollar-volume, or tick-count bars (live and offline) with columnar storage and lookahead-safe Parquet reads.',
-        excludes: 'Orders, venue execution',
+        storage: 'Reads $DATA_DIR_ROOT/raw/trades/<ex>/<mkt>/<sym>/parquets/; writes $DATA_DIR_ROOT/derived/bars/<ex>/<mkt>/<policy>/<sym>/.',
       },
       {
-        name: 'create_bars',
-        href: `${GH}/src/cpp/packages/market_data/tools/create_bars.cpp`,
-        owns: 'Standalone CLI tool driving BarAggregator offline over raw Parquet trades.',
-        excludes: 'Live sockets, strategies, orders',
+        name: 'MarketData::HistoricalReader',
+        href: `${GH}/src/cpp/packages/market_data/include/market_data/historical_reader.h`,
+        owns: 'Unified historical loader auto-detecting Parquet and SQLite datasets for trades, OHLCV, Tardis L2/BBA, Polymarket trades, and funding.',
+        storage: 'Read-only over $DATA_DIR_ROOT (raw/ and derived/ partitioned trees).',
       },
       {
-        name: 'DataRecorder & DepthHistory',
+        name: 'DataRecorder',
         href: `${GH}/src/cpp/packages/market_data/include/market_data/data_recorder.h`,
-        owns: 'Lock-free raw stream frame recorder and rolling L2 depth snapshot ring buffer.',
-        excludes: 'Order routing, accounts',
+        owns: 'Lock-free writer persisting raw WebSocket stream frames and deduplicated strategy events to local disk.',
+        storage: 'Appends raw recorded stream files under local storage.',
       },
     ],
   },
@@ -85,28 +79,28 @@ const moduleGroups = [
     docsLabel: 'State Machines & ONNX',
     items: [
       {
-        name: 'StrategyStateMachine & StateMachineDispatcher',
+        name: 'StrategyStateMachine, StateMachineDispatcher & StateMachineSyncer',
         href: `${GH}/src/cpp/packages/market_data/include/market_data/strategy_state_machine.h`,
-        owns: 'Stateful O(1) tick-level feature machines fanned out lock-free in live trading and replayed identically offline (KERONIS_REGISTER_STATE_MACHINE).',
-        excludes: 'Orders, accounts, execution',
+        owns: 'Stateful O(1) tick-level feature machines fanned out lock-free in live trading, with cold-start REST catch-up and warmup guards (KERONIS_REGISTER_STATE_MACHINE).',
+        storage: 'Checkpoints SM state + sync watermarks to local disk; resumes incrementally across restarts.',
       },
       {
         name: 'historical_feature_gen',
         href: `${GH}/src/cpp/packages/historical_feature_gen/src/main.cpp`,
         owns: 'CLI binary replaying registered state machines over historical Parquet streams (MergeIterator) to build ML training sets.',
-        excludes: 'Orders, strategies, live venues',
+        storage: 'Reads $DATA_DIR_ROOT; writes feature Parquet panels + serialized SM state.',
       },
       {
         name: 'OnnxModel',
         href: `${GH}/src/cpp/packages/common/include/onnx_model.h`,
         owns: 'Thread-safe in-process ONNX Runtime session wrapper for low-latency C++ inference.',
-        excludes: 'Model training, venue I/O',
+        storage: 'Loads versioned .onnx model artifacts from local disk (or walk-forward fold_schedule.json).',
       },
       {
         name: 'AltDataManager & CustomSeriesModule',
         href: `${GH}/src/cpp/packages/market_data/include/market_data/custom_series_module.h`,
-        owns: 'Lock-free point-in-time (as_of_ms) alt-data snapshots: built-in SEC filings/XBRL (SecStore), stock splits, Binance funding/L-S/status, plus bring-your-own JSON/JSONL series (KERONIS_REGISTER_ALT_DATA).',
-        excludes: 'Orders, live venue sockets',
+        owns: 'Lock-free point-in-time (as_of_ms) alt-data snapshots: SEC filings/XBRL (SecStore), stock splits, Binance funding/L-S/status, and bring-your-own JSON/JSONL series (KERONIS_REGISTER_ALT_DATA).',
+        storage: 'Reads $DATA_DIR_ROOT/alt/ & raw/funding/; atomic shared_ptr swap on file mtime change.',
       },
     ],
   },
@@ -118,14 +112,14 @@ const moduleGroups = [
       {
         name: 'backtest_runner & Core::BacktestState',
         href: `${GH}/src/cpp/packages/backtest_runner/src/main.cpp`,
-        owns: 'Offline Parquet replay through the exact same strategy callbacks with resting-book fill and cancel-latency simulation; emits summary.json, trades.json, equity_curve.json.',
-        excludes: 'PostgreSQL, NATS, live venues',
+        owns: 'Offline Parquet replay through the exact same strategy callbacks with resting-book fill and cancel-latency simulation (plus export_strategy_config).',
+        storage: 'Reads $DATA_DIR_ROOT + config.json; writes summary.json, trades.json, equity_curve.json.',
       },
       {
         name: 'Live::PaperExchange',
         href: `${GH}/src/cpp/packages/live_infra/include/live_infra/paper_exchange.h`,
         owns: 'Simulated live venue matching aggressor and resting maker orders against real-time depth and trade ranges before deploying real capital.',
-        excludes: 'Real order submission',
+        storage: 'Paper orders & trades persisted identically via Live::StateUpdater disk snapshots.',
       },
     ],
   },
@@ -137,38 +131,44 @@ const moduleGroups = [
       {
         name: 'Live::StateUpdater',
         href: `${GH}/src/cpp/packages/live_infra/include/live_infra/state_updater.h`,
-        owns: 'Main live trade loop, order routing, disk crash recovery, DB snapshots, standby handoff, and liveness heartbeats.',
-        excludes: 'Backtest replay',
+        owns: 'Main live trade loop, order routing, crash recovery, standby handoff, DB snapshots, and liveness heartbeats.',
+        storage: 'Atomic local-disk TradingState snapshots (orders, trades, pending diffs) + local SQLite liveness/lock handoff; async Postgres snapshots.',
       },
       {
-        name: 'Live::QuoteHolds & AccountStreamManager',
-        href: `${GH}/src/cpp/packages/live_infra/include/live_infra/quote_holds.h`,
-        owns: 'Postgres-backed quote-pull/dead-man’s-switch (quote_guard) safety and direct private account WebSockets.',
-        excludes: 'Backtest replay',
+        name: 'Live::AccountStreamManager',
+        href: `${GH}/src/cpp/packages/live_infra/include/live_infra/account_stream_manager.h`,
+        owns: 'Direct per-account private WebSocket streams with listen-key refresh, staleness watchdogs, and normalized order-update dispatch.',
+        storage: 'Stateless; reconnects and reconciles open orders on startup.',
+      },
+      {
+        name: 'Live Control Plane (EngineSignal, StrategyCommandInbox, QuoteHolds)',
+        href: `${GH}/src/cpp/packages/trading_engine/include/market_making/dtypes/engine_signal.h`,
+        owns: 'Acknowledged runtime instructions (pull_quotes, remove_trade, stop_making_markets, alt_data_changed) and crash-resumable strategy commands.',
+        storage: 'Postgres tables (engine_signal, engine_signal_ack, engine_health, strategy_command_*).',
       },
       {
         name: 'Native C++ Venue Clients & hyperliquid_signer',
         href: `${GH}/src/cpp/packages/common/include/trading/polymarket_client.h`,
         owns: 'Direct C++ execution and EIP-712 signing for Polymarket, Hyperliquid (via bundled Rust hyperliquid_signer cdylib), and Aster.',
-        excludes: 'Strategy logic, backtest replay',
+        storage: 'Stateless transport; credentials loaded from local accounts JSON / proxy.',
       },
       {
         name: 'cpp_live_proxy',
         href: `${GH}/src/py/cpp_live_proxy/cpp_live_proxy/main.py`,
         owns: 'Bundled Python FastAPI proxy for CCXT crypto exchanges, IBKR equities, user-data WebSockets, and Polymarket collateral rebalancing.',
-        excludes: 'Hot-path book/feature computation',
+        storage: 'Stateless HTTP/WS bridge; caches US equity reference catalog on disk.',
       },
       {
         name: 'EngineControl::Server',
         href: `${GH}/src/cpp/packages/engine_control_server/include/engine_control_server/server.h`,
         owns: 'Embedded localhost HTTP server for inspecting live orders, inventory, and books, plus gated control endpoints.',
-        excludes: 'Venue I/O',
+        storage: 'Stateless; reads live in-memory Core::Engine state.',
       },
       {
-        name: 'export_strategy_config',
-        href: `${GH}/src/cpp/packages/live_infra/tools/export_strategy_config.cpp`,
-        owns: 'CLI utility exporting live Postgres strategy rows into backtest config.json.',
-        excludes: 'Order routing, market data',
+        name: 'deploy/ Postgres Schema & Bootstrap',
+        href: `${GH}/deploy/schema.sql`,
+        owns: 'Relational schema and paper-trading seed templates for strategy configs, audit logs, and control-plane tables.',
+        storage: 'PostgreSQL (off the hot path; never sole source of truth for in-flight orders).',
       },
     ],
   },
@@ -782,7 +782,7 @@ const moduleGroups = [
               <tr>
                 <th>Module</th>
                 <th>Owns</th>
-                <th>Does not touch</th>
+                <th>Data &amp; Restart Persistence</th>
               </tr>
             </thead>
             <tbody>
@@ -798,13 +798,23 @@ const moduleGroups = [
                     <tr>
                       <td><a href={m.href} target="_blank" rel="noopener noreferrer" class="mod-link">{m.name} ↗</a></td>
                       <td>{m.owns}</td>
-                      <td>{m.excludes}</td>
+                      <td>{m.storage}</td>
                     </tr>
                   ))}
                 </>
               ))}
             </tbody>
           </table>
+        </div>
+
+        <div class="seam-note">
+          <strong>Why local disk persistence for live state?</strong> Active orders, open trades
+          (<code>TradingState</code>), feature state-machine checkpoints, and restart handoff locks
+          all live on local disk rather than an external database. That minimizes hard runtime
+          dependencies on external services that can go down (such as a remote PostgreSQL server)
+          and makes horizontal sharding trivial—each live box owns its own state internally without
+          distributed coordination. PostgreSQL stays off the hot path for configs, audit snapshots,
+          and durable control-plane commands.
         </div>
 
         <div class="seam-note">
