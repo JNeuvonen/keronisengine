@@ -145,3 +145,28 @@ Tickers get recycled after delistings, so SEC filings and XBRL facts are keyed b
 ### How well does this work with AI coding agents?
 
 Well by design: [`/llms.txt`](https://engine.keronis.ai/llms.txt) and [`/llms-full.txt`](https://engine.keronis.ai/llms-full.txt) expose the full architecture, invariants, and APIs in one Markdown file; out-of-tree `-DKERONIS_STRATEGY_DIRS` lets an agent iterate on strategies and `StrategyStateMachine`s without modifying core engine files; and `create_bars`, `historical_feature_gen`, and `backtest_runner` give fast, deterministic offline feedback.
+
+---
+
+## Extending & Modifying the Engine
+
+### What can I extend without forking the repository?
+
+Three plugin seams compile out-of-tree via `-DKERONIS_STRATEGY_DIRS="/path/to/private"` (linked with `WHOLE_ARCHIVE` into `live_infra`, `backtest_runner`, and `historical_feature_gen`):
+
+- **Strategies:** `KERONIS_REGISTER_STRATEGY` (see [Strategies](strategies.md)).
+- **Streaming `O(1)` feature state machines:** `KERONIS_REGISTER_STATE_MACHINE` (see [State Machines & ONNX](state-machines.md)).
+- **Alternative data modules:** `KERONIS_REGISTER_ALT_DATA` for typed C++ modules, or zero-C++ JSON/JSONL series via `CustomSeriesModule` (see [Data & Alt-Data](data-and-alt-data.md)).
+
+### How do I add a new exchange, broker, or market-data feed?
+
+- **CCXT exchanges:** supported through the bundled `cpp_live_proxy` without writing C++ execution code.
+- **Native C++ execution:** implement a direct client (following `PolymarketClient`, `HyperliquidClient`, or `AsterClient`) and wire it into `CcxtProxy` / `LiveTradeTicker` + `AccountStreamManager` for private fills.
+- **Public market-data feeds:** add a stream adapter in `MarketDataStreams` and a coverage entry in `MARKET_DATA_COVERAGE_PATH`. See [Custom Venues & Feeds](custom-venues.md).
+
+### How do I safely modify core engine internals and test changes offline?
+
+Start with [Core Primitives & Invariants](core-primitives.md) for the exact lock ordering (`trading_mutex`, `lock_on_pred_market_strat()`, `PaperExchange` lock order) and threading contracts.
+
+- Run `make test` (270+ offline Catch2 tests covering `Core::Engine`, `RingBufferBook`, `PaperExchange`, `QuoteHolds`, state machines, and `create_bars`) and `make backtest` for fast local feedback.
+- For deterministic integration tests without live venues, start `live_infra` with `ENABLE_ENGINE_CONTROL_SERVER=1` and `ENABLE_ENGINE_CONTROL_MUTATIONS=1` to inject synthetic market events, fills, and triggers over localhost HTTP (see [Control Server API](control-server.md)).
