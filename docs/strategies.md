@@ -2,6 +2,9 @@
 
 Strategies are plain C++ functions registered by name with `KERONIS_REGISTER_STRATEGY`. You keep your proprietary strategies in your own directory or private repo and compile them into KeronisEngine without editing any engine file.
 
+!!! note "Bundled example strategies"
+    The strategies shown below (`binance_onnx_perp`, `polymarket_digital`, `cross_venue_arb`, `sma_crossover`) are LLM-generated reference examples included to show human engineers and coding agents how to wire callbacks, locking, ONNX inference, and order construction. They are not production alpha—do not run them with real money.
+
 ## Building external strategies
 
 Pass `-DKERONIS_STRATEGY_DIRS` (semicolon-separated) to CMake:
@@ -22,7 +25,7 @@ All `.cpp` files in those directories are compiled into `keronis_engine` and lin
 
 Source: [`src/cpp/packages/strategies/binance_onnx_perp/binance_onnx_perp.cpp`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/strategies/binance_onnx_perp/binance_onnx_perp.cpp)
 
-This flagship example shows the standard predictive-model loop on crypto perpetuals:
+This example shows the standard predictive-model loop on crypto perpetuals:
 
 1. **Streaming features:** Reads rolling taker-flow features from the registered `windowed_taker_flow` state machine.
 2. **In-process ONNX scoring:** Loads the `.onnx` artifact from `strategy.strategy_config.strategy_models`, calls `model->predict(*features)` in `compute_predictions_callback`, and publishes the latest score lock-free via `ticker->atomic_signal_main.store(score, now_ms)`.
