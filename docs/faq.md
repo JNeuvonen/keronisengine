@@ -53,11 +53,13 @@ Never trust a single WebSocket stream or a single REST error:
 
 ## Safety, Risk & Failure Modes
 
-### How do emergency stops, liveness watchdogs, and quote pulls work?
+### How are resting orders protected from being left unwatched?
+
+Multiple layers prevent orphaned orders from sitting on an exchange book when the engine stalls, shuts down, or loses monitoring:
 
 - **In-process liveness watchdog:** `RunTradeLoop()` updates `last_main_loop_tick_ms_` on every iteration; a dedicated liveness thread monitors it and flags/aborts if the main loop stalls past the threshold.
-- **Durable quote pulls (`QuoteHolds`):** Built into `live_infra`. Inserting a `pull_quotes` row into Postgres `engine_signal` instructs `live_infra` to cancel and hold resting quotes globally or per `strategy_id`. Because `QuoteHolds` reads live state (`expires_at > NOW()`) rather than one-shot acknowledged commands, a restarted process comes back with quotes still pulled until the hold expires or `resume_quotes` is written.
-- **External watchdog hook (`quote_guard`):** When `IS_PROD=1`, live non-paper strategies fail closed if the `engine_health` heartbeat row for `engine_instance = 'quote_guard'` is older than `kGuardStaleMs` (`15000` ms). This repository implements the engine-side enforcement hook; an external `quote_guard` daemon (to monitor the host and cancel exchange orders out-of-band if the process crashes) is not shipped here and is left to your deployment environment.
+- **Durable kill switch (`QuoteHolds`):** Built into `live_infra`. Inserting a `pull_quotes` row into Postgres `engine_signal` cancels resting entry orders and blocks new entries globally or per `strategy_id`. Because `QuoteHolds` reads live state (`expires_at > NOW()`) rather than one-shot acknowledged commands, a restarted process stays halted until the hold expires or a `resume_quotes` row is written.
+- **External watchdog hook (`quote_guard`):** When `IS_PROD=1`, live non-paper strategies fail closed and cancel resting entries if the `engine_health` heartbeat row for `engine_instance = 'quote_guard'` is older than `kGuardStaleMs` (`15000` ms). This repository implements the engine-side enforcement hook; an external watchdog daemon (to cancel exchange orders out-of-band if the host itself dies) is not shipped here and is left to your deployment environment.
 - **Precedence:** `SHUTDOWN` > `PULL_SIGNAL` > `GUARD_STALE`.
 
 ### How are pre-trade risk limits, startup safety, and cancel priority enforced?
