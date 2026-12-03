@@ -1,0 +1,128 @@
+---
+import Default from '@astrojs/starlight/components/TableOfContents.astro';
+---
+
+<Default {...Astro.props} />
+
+<script>
+  function initCollapsibleToc() {
+    const toc = document.querySelector('starlight-toc');
+    if (!toc || toc.dataset.collapsibleInit === '1') return;
+    toc.dataset.collapsibleInit = '1';
+
+    const rootList = toc.querySelector('nav > ul');
+    if (!rootList) return;
+
+    const groups: HTMLDetailsElement[] = [];
+
+    for (const li of Array.from(rootList.children)) {
+      const link = li.querySelector(':scope > a');
+      const sublist = li.querySelector(':scope > ul');
+      if (!link || !sublist) continue;
+
+      const details = document.createElement('details');
+      details.className = 'sl-toc-group';
+
+      const summary = document.createElement('summary');
+      summary.className = 'sl-toc-summary';
+
+      const caret = document.createElement('span');
+      caret.className = 'sl-toc-caret';
+      caret.setAttribute('aria-hidden', 'true');
+
+      link.addEventListener('click', (e) => {
+        e.stopPropagation();
+        details.open = true;
+      });
+
+      summary.appendChild(caret);
+      summary.appendChild(link);
+      details.appendChild(summary);
+      details.appendChild(sublist);
+      li.appendChild(details);
+      groups.push(details);
+    }
+
+    if (!groups.length) return;
+
+    const syncActiveGroup = () => {
+      const active = toc.querySelector('a[aria-current="true"]');
+      if (!active) return;
+      const owner = active.closest('details.sl-toc-group') as HTMLDetailsElement | null;
+      if (owner && !owner.open) {
+        owner.open = true;
+      }
+    };
+
+    const observer = new MutationObserver(syncActiveGroup);
+    observer.observe(toc, {
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['aria-current'],
+    });
+    syncActiveGroup();
+  }
+
+  initCollapsibleToc();
+</script>
+
+<style is:global>
+  starlight-toc details.sl-toc-group {
+    margin: 0;
+  }
+
+  starlight-toc summary.sl-toc-summary {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+    list-style: none;
+    cursor: pointer;
+    border-radius: 0.25rem;
+  }
+
+  starlight-toc summary.sl-toc-summary::-webkit-details-marker {
+    display: none;
+  }
+
+  starlight-toc summary.sl-toc-summary:hover {
+    background: rgba(148, 163, 184, 0.08);
+  }
+
+  starlight-toc summary.sl-toc-summary > a {
+    flex: 1;
+    padding-inline-start: 0.15rem !important;
+  }
+
+  starlight-toc .sl-toc-caret {
+    display: inline-block;
+    width: 0.9rem;
+    height: 0.9rem;
+    margin-inline-start: 0.2rem;
+    flex-shrink: 0;
+    color: var(--sl-color-gray-3);
+    transition: transform 0.15s ease;
+    background-color: currentColor;
+    -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M6 4l4 4-4 4' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M6 4l4 4-4 4' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    -webkit-mask-repeat: no-repeat;
+    mask-repeat: no-repeat;
+    -webkit-mask-position: center;
+    mask-position: center;
+  }
+
+  starlight-toc details.sl-toc-group[open] > summary .sl-toc-caret {
+    transform: rotate(90deg);
+    color: var(--sl-color-text-accent);
+  }
+
+  starlight-toc details.sl-toc-group > ul {
+    margin-inline-start: 0.65rem;
+    padding-inline-start: 0.35rem !important;
+    border-inline-start: 1px solid rgba(148, 163, 184, 0.16);
+  }
+
+  starlight-toc details.sl-toc-group > ul a {
+    padding-inline-start: 0.5rem !important;
+    font-size: var(--sl-text-xs);
+  }
+</style>

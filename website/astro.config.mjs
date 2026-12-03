@@ -23,6 +23,7 @@ export default defineConfig({
         Header: './src/components/StarlightHeader.astro',
         ThemeProvider: './src/components/ThemeProvider.astro',
         ThemeSelect: './src/components/EmptyThemeSelect.astro',
+        TableOfContents: './src/components/TableOfContents.astro',
       },
       head: [
         {
