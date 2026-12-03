@@ -1,103 +1,94 @@
 # Frequently Asked Questions
 
-Direct answers to common engineering, architecture, and operational questions about KeronisEngine.
+Engineering answers on reliability, order/trade tracking, crash recovery, safety controls, and train–serve parity in KeronisEngine.
 
-## General
+## Order Tracking, State & Crash Recovery
 
-### Does KeronisEngine include profitable strategies or alpha?
+### How are open orders and trades tracked, and how do they survive a crash or restart?
 
-No. The strategies in the repository (`polymarket_digital`, `binance_onnx_perp`, `cross_venue_arb`, `sma_crossover`) and the streaming feature templates (`windowed_taker_flow`, `spread`) are compiled structural examples showing how to wire callbacks, order books, ONNX inference, and risk checks. They are not meant to be run with real capital as-is.
+Each symbol's `Core::TradeTicker` tracks active `Core::Order` and `Core::Trade` objects behind a per-ticker `trading_mutex`. By default, fills from one signal aggregate into a single `Core::Trade` (with weighted entry, fees, and realized PnL); setting `is_individual_fill_individual_trade = true` creates an independent `Core::Trade` per enter fill with its own open price, TP, and FIFO slot.
 
-Proprietary alpha belongs in a separate private directory compiled out-of-tree via `-DKERONIS_STRATEGY_DIRS`.
+In `live_infra`, `Live::StateUpdater` periodically writes atomic local-disk snapshots of `Live::TradingState` (active orders, open trades, pending diffs, and discretionary settlements). On restart, `recover_state_from_disk()` restores that state before `Core::Engine::state_is_ready()` is set, and the reconciliation watchdogs immediately reconcile restored orders and positions against the venue's REST state.
 
-### Why C++20 instead of Python or Rust?
+### Why persist live state on local disk instead of PostgreSQL?
 
-- **Predictable latency:** No garbage collector pauses on the tick-to-order hot path, direct control over memory layout (`RingBufferBook` uses 16-byte POD slots and 64-bit occupancy bitmaps), and sub-millisecond end-to-end execution.
-- **In-process ML inference:** ONNX Runtime runs inside the same process as market data and strategy callbacks—no IPC, serialization, or Python GIL between feature updates and order decisions.
-- **Single feature codebase:** The same compiled C++ `StrategyStateMachine` runs in offline Parquet feature generation, historical backtests, paper trading, and live execution.
+Two reasons:
 
-Where another language is the pragmatic choice, KeronisEngine uses it: Hyperliquid order signing uses a bundled Rust crate (`src/rust/hyperliquid_signer`), and the optional CCXT/IBKR venue proxy (`src/py/cpp_live_proxy`) is Python 3.12 / FastAPI.
+1. **Minimal blast radius:** If a remote PostgreSQL server or network link goes down, the live process still owns its full in-flight order/trade state locally and can restart and recover without waiting on an external database.
+2. **Trivial horizontal sharding:** Each live host holds its own `TradingState`, state-machine checkpoints, and `$DATA_DIR_ROOT` internally—spinning up another box for a different venue or symbol set requires zero distributed locking or shared state coordination.
 
-### How does KeronisEngine compare to NautilusTrader or HftBacktest?
+PostgreSQL stays off the hot path for strategy configs, audit snapshots, and durable control-plane commands (`engine_signal`, `QuoteHolds`, `StrategyCommandStore`).
 
-KeronisEngine is built specifically around single-process C++20 execution with in-process ONNX inference and shared C++ streaming features across training and live trading, plus first-class Polymarket CLOB support. See [Comparison](comparison.md) for a detailed architectural breakdown.
+### How does the engine handle exchange inconsistency (transient "order not found", missed WS fills, or failed cancels)?
 
-### What is the license?
+Never trust a single WebSocket stream or a single REST error:
 
-Apache-2.0, provided as-is without warranty. Arbitrary-precision accounting uses `mpreal.h`, a clean-room Apache-2.0 wrapper over dynamically linked MPFR/GMP.
+- **Two-phase missing-order confirmation:** `StateUpdater::confirm_order_not_found(order_key)` requires a second venue "not found" response at least `ORDER_NOT_FOUND_CONFIRM_MS` after the first before dropping an order—preventing transient exchange eventual-consistency lag from deleting live resting orders.
+- **Private WS ack watchdog:** `note_order_accepted_by_venue(account_id)` starts a 90-second expectation that an accepted order shows up on `AccountStreamManager`'s user-data WebSocket.
+- **Periodic REST watchdogs:** Alongside `AccountStreamManager`, `RunTradeLoop()` continuously runs `poll_order_state_watchdog()`, `poll_inventory_state_watchdog()`, `poll_check_unacked_orders()`, `poll_check_failed_cancels()`, and `poll_stall_orders_watchdog()` to reconcile local state against exchange truth.
 
----
+### How do zero-downtime restarts work without two processes double-quoting?
 
-## Models, Features & Parity
+`live_infra` uses a cron-managed standby handoff backed by local SQLite and a file lock (see [Architecture](architecture.md)):
 
-### Do I have to use ONNX Runtime, or can I run non-ML strategies?
-
-ONNX Runtime is optional. Strategies are plain C++ callbacks—`polymarket_digital` and `cross_venue_arb` run without loading any model.
-
-If you do use predictive models, any framework that exports `.onnx` (LightGBM, XGBoost, CatBoost, PyTorch, scikit-learn) works out of the box via `OnnxModel::predict()`. Because `compute_predictions_callback` is ordinary C++, you can also call TensorRT, LibTorch, or a custom C++ pricer directly.
-
-### How does KeronisEngine avoid train–serve skew?
-
-You implement streaming features once as a `StrategyStateMachine` subclass in C++.
-
-1. `historical_feature_gen` replays partitioned Parquet through that exact class to write training panels.
-2. `backtest_runner` replays Parquet bars, order books, and precomputed `market_data.predictions` scored from those panels.
-3. `live_infra` feeds live WebSocket ticks into the same compiled class via `StateMachineDispatcher` (`MD_STATE_MACHINES`).
-
-There is no separate Python research re-implementation to drift from production.
-
-### Can a strategy use OHLCV bars instead of (or alongside) feature state machines?
-
-Yes. `MarketDataStreams` fans raw trades out in parallel to both `BarAggregator` (which maintains live `OhlcvDataset` time/volume bars) and `StateMachineDispatcher` (which updates registered feature state machines). Both `compute_predictions_callback` and `strategy_callback` can read OHLCV bars, `StrategyStateMachine::emit_state()`, live order books, or any combination asynchronously.
+1. On boot, `main.cpp` checks `program_start_time.db` and `heartbeat_cache.db` (SQLite). If an active instance has a fresh heartbeat and plenty of runtime left, the new process exits immediately.
+2. When a handoff window approaches, the standby warms up `MarketDataStreamManager`, public WebSockets, OHLCV datasets, and exchange metadata *before* acquiring the lock.
+3. The active process receives `SIGTERM` (or hits `PROGRAM_MAX_RUNTIME_MINUTES`), pulls resting entry quotes (`QuotesPullReason::SHUTDOWN`), flushes `TradingState` to disk, and releases `/tmp/live_infra_state_lock`.
+4. The waiting standby acquires `/tmp/live_infra_state_lock`, runs `recover_state_from_disk()`, marks `Core::Engine::state_is_ready()`, and resumes quoting. Two processes never hold the state lock at the same time.
 
 ---
 
-## Performance & Hardware
+## Safety, Risk & Failure Modes
 
-### What hardware is required to run KeronisEngine?
+### What happens if the main loop hangs, monitoring dies, or you need an emergency stop?
 
-A single dedicated Linux host (for example, a ~$100/month bare-metal server) is sufficient to ingest full-exchange crypto feeds at 10,000+ messages/second with live ONNX scoring and sub-millisecond tick-to-order latency. No cluster or GPU is required for typical tabular/ONNX CPU inference.
+- **Main-loop stall (dead-man's switch):** `RunTradeLoop()` bumps `last_main_loop_tick_ms_` on every iteration; a dedicated liveness thread watches it and flags/aborts if the main loop stalls past the threshold.
+- **Emergency quote pull (`QuoteHolds`):** Writing a `pull_quotes` row to Postgres `engine_signal` pulls resting quotes globally or per `strategy_id`. Because `QuoteHolds` reads live state (`expires_at > NOW()`) rather than one-shot acknowledged commands, a restarted process comes back with quotes still pulled until the hold expires or `resume_quotes` is written.
+- **Monitoring outage (`quote_guard`):** When `IS_PROD=1`, live non-paper strategies fail closed if the `quote_guard` heartbeat in `engine_health` is older than `kGuardStaleMs` (`15000` ms).
+- **Precedence:** `SHUTDOWN` > `PULL_SIGNAL` > `GUARD_STALE`.
 
-### Why are there separate thread pools for predictions, strategy callbacks, order creation, and cancels?
+### How are pre-trade risk limits, startup safety, and cancel priority enforced?
 
-Isolating workloads prevents slow operations from stalling latency-sensitive ones:
+- **Pre-trade risk:** `Core::RiskEngine` checks global, per-account, and per-symbol exposure and notional caps before constructing a valid `Core::Order`.
+- **Fail-closed startup:** If venue symbol metadata fails to load on boot, `SymbolInfoUnavailable` aborts strategy construction rather than starting a tickerless strategy that could orphan disk-restored trades.
+- **Cancel isolation:** `Core::Engine` separates `order_thread_pool` (200 workers) from `cancel_order_thread_pool` (100 workers), and keeps both separate from `strategy_thread_pool` and `generate_predictions_thread_pool`—so an order burst or slow venue submit cannot block cancels.
 
-- `MarketDataStreams` parses raw wire JSON via `simdjson` and fans out without blocking on strategy logic.
-- `predictions_pool` (`hardware_concurrency()`) runs model inference and publishes scores through `atomic_signal_main`.
-- `strategy_thread_pool` (`hardware_concurrency()`) evaluates risk-checked order decisions.
-- `order_thread_pool` (200 workers) and `cancel_order_thread_pool` (100 workers) handle blocking venue HTTP/signing I/O separately, so an order burst or slow venue response cannot block cancels or strategy evaluation.
+### How are floating-point rounding and PnL/quantity drift avoided?
 
-### Does it run on macOS or Windows?
+- Every C++ target compiles with strict IEEE-754 flags (`-fno-fast-math -fno-strict-aliasing -ffp-contract=off -frounding-math`) so behavior is identical across compilers and optimization levels.
+- Order quantities, fees, and realized PnL use `mpfr::mpreal` over dynamically linked MPFR/GMP arbitrary-precision arithmetic, avoiding cumulative decimal/binary rounding drift across partial fills.
 
-Linux is the target platform for building and running KeronisEngine. On macOS or Windows, build and run inside a Linux VM, WSL2, or a dedicated Linux host. See [Quickstart](quickstart.md).
+### Can strategy configs be hot-reloaded live without dropping open positions?
 
----
-
-## Venues & Extensibility
-
-### Which venues run natively vs. through `cpp_live_proxy`?
-
-- **Direct native execution in C++ / Rust:** Polymarket CLOB (WebSockets + EIP-712 bulk signing), Hyperliquid (bundled Rust signer), and Aster.
-- **Bundled `cpp_live_proxy` (Python / FastAPI):** Binance, Bybit, OKX, Gate.io, Bitget, and Coinbase via CCXT, plus US equities via Interactive Brokers (IBKR Gateway) paired with Massive.com (formerly Polygon.io) market data.
-- **Native market data + paper:** Lighter L2 order book feeds with `PaperExchange`.
-
-### How do I keep proprietary strategies private while pulling upstream updates?
-
-Keep your strategies and feature state machines in a separate private repository, register them with `KERONIS_REGISTER_STRATEGY` and `KERONIS_REGISTER_STATE_MACHINE`, and pass `-DKERONIS_STRATEGY_DIRS="/path/to/private"` at CMake configure time. You do not need to fork or patch core engine files. See [Strategies](strategies.md).
-
-### How hard is it to add a new exchange, broker, or custom event feed?
-
-Market data ingestion (`market_data`), core engine (`trading_engine`), and execution (`live_infra` / `cpp_live_proxy`) are separated by narrow interfaces (`Core::TradeTicker` and stream adapters). Adding a CCXT-supported exchange requires proxy configuration only; adding a custom native venue or sportsbook feed plugs into the stream and multi-outcome ticker interfaces while reusing the existing feature, ONNX, risk, and simulation stack.
+Yes. `poll_strategy_rows()` diffs PostgreSQL `strategy` and `trade_ticker` rows by fingerprint. When a row changes, `live_infra` waits until `strategy.is_idle()` (neither predictions nor decision callbacks running), then transfers live tickers, orders, trades, and positions via `adopt_runtime_state()` and `adopt_moving_state()`, carrying over `virtual_balance`, `stop_making_markets`, and `quotes_pulled`. Strategies where `registers_own_state_machine()` is true are never rebuilt live so duplicate state machines are never registered under the same name.
 
 ---
 
-## Backtesting, Paper Trading & Live Operations
+## Parity, Feeds & Isolation
 
-### How realistic are backtest and paper fills?
+### How do you prevent train–serve skew and lookahead bias?
 
-- **`BacktestState`** replays timestamp-ordered Parquet bars, trades, and order books with configurable latency, maker/taker fees, swap leverage, and Polymarket queue-position notional tracking.
-- **`PaperExchange`** runs on a dedicated thread inside `live_infra` against live feeds. Taker orders evaluate at `ack + latency` against live depth with `PAPER_SLIPPAGE_BPS` (default `3`), resting remainders fill as maker against quotes and subsequent prints, and cancels immediately prevent later fills.
+- **Feature parity:** For `O(1)` tick-level features, you write one C++ `StrategyStateMachine` class. `historical_feature_gen` replays Parquet through that exact class to build training datasets, and `live_infra` runs the same compiled class on live ticks via `StateMachineDispatcher`. For bar-based strategies, `create_bars` and live `BarAggregator` share the same aggregation logic.
+- **Lookahead-safe disk scans:** `OhlcvDataset::read_full_history_from_disk(from_inclusive, to_exclusive)` requires an explicit `to_exclusive` cutoff and enforces row-level truncation after Parquet partition pruning so monthly files never leak future bars.
+- **Point-in-time alt-data:** `AltDataManager` and `CustomSeriesModule` enforce `available_ts_ms <= as_of_ms` on every query and return `std::nullopt` for unprovisioned/missing keys rather than silently returning zero. See [Data & Alt-Data](data-and-alt-data.md).
 
-### How do zero-downtime restarts and safety controls work in live trading?
+### What happens to bars and streaming features when a market-data WebSocket drops?
 
-`live_infra` supports cron-managed standby handoff: a standby process warms up streams and datasets before acquiring `/tmp/live_infra_state_lock`, restores open orders and trades from disk recovery, and takes over when the active process exits on `SIGTERM` or max runtime. Durable `QuoteHolds` survive restarts, `quote_guard` heartbeat checks pull quotes if monitoring drops, and an embedded localhost HTTP control server provides runtime introspection. See [Architecture](architecture.md) and [Live & Paper Trading](live-and-paper.md).
+- **Bars (`BarAggregator`):** `live_trade_stream_disconnected_reset(...)` clears affected open bars so partial bars are never committed; on reconnect, `BarAggregator` gap-fills from the last persisted cursor via REST.
+- **State machines (`StateMachineSyncer`):** Buffers live events during catch-up, REST-backfills unsynced `SMMarketDataDependency` streams, persists checkpoints + watermarks to local disk, and emits rate-limited `SM_WARMUP_TIMEOUT` alerts while a machine is unsynced so strategies can stay gated until warmup completes.
+
+### How is paper trading isolated from live capital, and how are paper fills modeled?
+
+Paper strategies route through `Live::PaperExchange` on a dedicated `std::jthread` inside `live_infra`—they never touch live venue signing or submission paths. Against live feeds:
+
+- Taker orders evaluate at `ack + latency` against live depth snapshots with `PAPER_SLIPPAGE_BPS` (default `3`).
+- Resting remainders fill as maker against resting quotes and subsequent trade prints.
+- Calling `cancel()` freezes the order's `TradeRange` immediately so late prints can never fill a canceled order, and `closed_` tracks closed/canceled IDs so disk-restored orders are never re-adopted on restart.
+
+See [Core Primitives & Invariants](core-primitives.md) and [Live & Paper Trading](live-and-paper.md).
+
+### Does KeronisEngine ship with alpha or model training, and how do I keep my strategies private?
+
+No. The bundled strategies (`binance_onnx_perp`, `polymarket_digital`, `cross_venue_arb`, `sma_crossover`) are LLM-generated reference examples showing how to wire callbacks, locking, ONNX inference, and order construction—not profitable production alpha. You train your models in whatever stack you prefer (LightGBM, XGBoost, PyTorch, etc.) and export to `.onnx`.
+
+To keep your strategies and state machines private while pulling upstream updates, put them in your own directory or private repo, register them with `KERONIS_REGISTER_STRATEGY` / `KERONIS_REGISTER_STATE_MACHINE` / `KERONIS_REGISTER_ALT_DATA`, and pass `-DKERONIS_STRATEGY_DIRS="/path/to/private"` to CMake without forking this repository. See [Strategies](strategies.md).
