@@ -4,91 +4,71 @@
 [![Docs](https://github.com/JNeuvonen/keronisengine/actions/workflows/pages.yml/badge.svg)](https://engine.keronis.ai/)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-KeronisEngine is an open-source C++20 execution and real-time ML inference engine for electronic markets. It runs streaming feature state machines, in-process ONNX Runtime models, order books, risk checks, and venue execution from a single binary—supporting sub-millisecond tick-to-prediction-to-order paths on commodity hardware.
+KeronisEngine is an open-source C++20 trading and real-time ML inference engine for electronic markets. It runs market-data ingestion, streaming feature state machines, in-process ONNX Runtime models, order books, risk checks, and venue execution in a single binary.
 
-Built for crypto spot/perpetuals and prediction markets (including native Polymarket CLOB execution and queue-notional backtesting), its modular market-data, multi-outcome ticker, and execution interfaces extend cleanly to new exchanges or sports-betting venues. In production, a single ~$100 Linux server ingests full-exchange crypto feeds (10,000+ messages/sec across Binance) while updating order books, streaming features, and continuous ONNX predictions.
+Docs: **[engine.keronis.ai](https://engine.keronis.ai/)** ([Quickstart](https://engine.keronis.ai/quickstart/) · [Architecture](https://engine.keronis.ai/architecture/) · [llms.txt](https://engine.keronis.ai/llms.txt))
 
-Documentation: **[engine.keronis.ai](https://engine.keronis.ai/)** · Machine-readable Markdown: **[llms.txt](https://engine.keronis.ai/llms.txt)** / **[llms-full.txt](https://engine.keronis.ai/llms-full.txt)**
+## Core Features
 
-## Core capabilities
+- Able to run all of US equities raw trade and BBA feeds (plus crypto L2) on a single $100/month Hetzner box
+- Able to trade any trading strategy (HFT MM, arb, predictive models etc.) that you can generate signals for. Built-in support for US equities (massive.com / IBKR), crypto (Hyperliquid, Aster, Lighter, plus CCXT via proxy), and Polymarket.
+- In theory able to generate any signal using either built-in market data support (expandable to all exchanges/markets trivially), or if you need alternative data, you can bring that in via [`CustomSeriesModule`](https://engine.keronis.ai/data-and-alt-data/)
+- This project does not ship with any kind of model training architecture. You need to train the models and find the signals yourself, but this project can trade the signals for you in a safe and performant way.
+- For market data two ways of generating features work: either the usual bar based sampling (time, dollar, trade count etc.), or for very high performance strategies, like [Polymarket 5m digitals](src/cpp/packages/strategies/polymarket_digital/polymarket_digital.cpp), you can use the state machine feature generation (O(1) features from raw ticks).
+- For offline model training make your agent investigate the bar based or state machine based approach, find what is better for your strategy (prompt via your favourite harness), generate the dataset offline either via the bar dataset generator (`create_bars`) or state machine feature generator (`historical_feature_gen`, where each msg is run through the state machine). You can join alternative data into the dataset offline, and join that at inference time via [`CustomSeriesModule`](https://engine.keronis.ai/data-and-alt-data/) for real-time serving.
+- You can ensure train-serve parity via `backtest_runner`, and subsequently in live trading by running paper trading before running real money trading
 
-- **Sub-ms inference & order book:** Flat tick-indexed `RingBufferBook` (~1.5 ns/op `apply_bid` on Core Ultra 9 285K under strict IEEE-754 flags), lock-free event queues, streaming C++ `StrategyStateMachine`s, and in-process `OnnxModel::predict()`.
-- **Unified feature & strategy code:** The same C++ `StrategyStateMachine`s run in `historical_feature_gen` and `live_infra` (`PaperExchange` + live), while `backtest_runner` replays Parquet bars, order books, and precomputed predictions through the same strategy callbacks.
-- **Crypto & prediction markets:** Native execution for Polymarket (CLOB WebSockets, EIP-712 bulk signing, multi-outcome tickers, queue-notional backtesting), Hyperliquid (bundled Rust signer), and Aster; native L2 market data for Lighter; extensible to new exchanges or sports-betting venues.
-- **Out-of-tree plugins:** Register strategies (`KERONIS_REGISTER_STRATEGY`) and state machines (`KERONIS_REGISTER_STATE_MACHINE`) from external directories (`-DKERONIS_STRATEGY_DIRS=...`) without forking this repository.
-- **Production safety:** Durable `QuoteHolds` surviving restarts, `quote_guard` heartbeat enforcement, cron standby handoff, disk crash recovery, high-precision MPFR accounting, and a localhost HTTP control server.
+## Core Modules
 
-## Packages
+### Trading Core ([docs](https://engine.keronis.ai/core-primitives/) · [strategies](https://engine.keronis.ai/strategies/))
+- **[`Core::Engine`](src/cpp/packages/trading_engine/include/market_making/engine.h)** — Central singleton orchestrating strategies, market events, order/fill/cancel acks, inventory, risk, and snapshots.
+- **[`Core::Strategy`](src/cpp/packages/trading_engine/include/market_making/strategy.h) & [`StrategyRegistry`](src/cpp/packages/trading_engine/include/market_making/strategy_registry.h)** — Holds strategy config, per-symbol tickers, bound callbacks, and out-of-tree plugin registration (`KERONIS_REGISTER_STRATEGY`, `-DKERONIS_STRATEGY_DIRS`).
+- **[`Core::TradeTicker`](src/cpp/packages/trading_engine/include/market_making/ticker.h)** — Per-symbol trading state managing active orders/trades, lock-free `AtomicSignal`, rate limits, and prediction-market outcome books.
+- **[`Core::OrderBook`](src/cpp/packages/trading_engine/include/market_making/dtypes/orderbook.h) & [`RingBufferBook`](src/cpp/packages/trading_engine/include/market_making/dtypes/ring_buffer_book.h)** — Tick-indexed flat-array L2 order book with seqlock BBA fast path and O(1) updates.
+- **[`Core::RiskEngine`](src/cpp/packages/trading_engine/include/market_making/dtypes/risk_engine.h)** — Pre-trade exposure and notional governor across global, account, and symbol levels.
+- **[`OrderPostingPolicy`](src/cpp/packages/strategies/common/order_posting_policy.h)** — Pure deterministic order planner (`Ladder`, `Touch`, `Marketable`) shared across backtest and live.
 
-| Package | Description |
-|---|---|
-| `trading_engine` | `Core::Engine`, `Core::Strategy`, `Core::TradeTicker`, `RingBufferBook`, risk/rate limits, `BacktestState` |
-| `market_data` | Partitioned Parquet OHLCV/trade readers, `LighterOrderBook`, `DepthHistory`, `StrategyStateMachine`, `StateMachineDispatcher` |
-| `live_infra` | `Live::StateUpdater`, `PaperExchange`, `QuoteHolds`, `AccountStreamManager`, native clients (Polymarket, Hyperliquid, Aster) |
-| `backtest_runner` | Offline Parquet replay; outputs `summary.json`, `trades.json`, `equity_curve.json` |
-| `historical_feature_gen` | Offline replay of registered state machines to build Parquet ML training sets |
-| `engine_control_server` | Embedded localhost HTTP server for inspecting orders, inventory, books, and health |
-| `strategies/` | Flagship examples: `polymarket_digital` (market making), `binance_onnx_perp` (predictive ML), `cross_venue_arb` (arbitrage); plus `sma_crossover`, `test_quoter`, `test_taker`, `test_market_maker`, `discretionary` |
-| `src/py/cpp_live_proxy` | Bundled FastAPI venue proxy for CCXT crypto exchanges (Binance, Bybit, OKX, Gate.io, Bitget, Coinbase), US equities (IBKR), user-data WebSockets, and direct-signing credentials |
+### Market Data & Bars ([docs](https://engine.keronis.ai/data-and-alt-data/))
+- **[`MarketDataStreams`](src/cpp/packages/market_data/include/market_data/market_data_streams.h) & [`MarketDataStreamManager`](src/cpp/packages/market_data/include/market_data/market_data_stream_manager.h)** — WebSocket feed manager, zero-allocation BBA pipeline, and declarative live coverage reloads (`MarketDataCoverage`).
+- **[`BarAggregator`](src/cpp/packages/market_data/include/market_data/bar_aggregator.h) & [`OhlcvDataset`](src/cpp/packages/market_data/include/market_data/ohlcv_dataset.h)** — Aggregates raw trade ticks into time, dollar-volume, or tick-count bars (live and offline) with columnar storage and lookahead-safe Parquet reads.
+- **[`create_bars`](src/cpp/packages/market_data/tools/create_bars.cpp)** — Standalone CLI tool driving `BarAggregator` offline over raw Parquet trades.
+- **[`DataRecorder`](src/cpp/packages/market_data/include/market_data/data_recorder.h) & [`DepthHistory`](src/cpp/packages/market_data/include/market_data/depth_history.h)** — Lock-free raw stream frame recorder and rolling L2 depth snapshot ring buffer.
 
-## Streaming features → ONNX → order
+### Features, ML Inference & Alternative Data ([state machines](https://engine.keronis.ai/state-machines/) · [alt-data](https://engine.keronis.ai/data-and-alt-data/))
+- **[`StrategyStateMachine`](src/cpp/packages/market_data/include/market_data/strategy_state_machine.h) & [`StateMachineDispatcher`](src/cpp/packages/market_data/include/market_data/state_machine_dispatcher.h)** — Stateful O(1) tick-level feature machines fanned out lock-free in live trading and replayed identically offline (`KERONIS_REGISTER_STATE_MACHINE`).
+- **[`historical_feature_gen`](src/cpp/packages/historical_feature_gen/src/main.cpp)** — CLI binary replaying registered state machines over historical Parquet streams (`MergeIterator`) to build ML training sets.
+- **[`OnnxModel`](src/cpp/packages/common/include/onnx_model.h)** — Thread-safe in-process ONNX Runtime session wrapper for low-latency C++ inference.
+- **[`AltDataManager`](src/cpp/packages/market_data/include/market_data/alt_data_manager.h) & [`CustomSeriesModule`](src/cpp/packages/market_data/include/market_data/custom_series_module.h)** — Lock-free point-in-time (`as_of_ms`) alt-data snapshots: built-in SEC filings/XBRL (`SecStore`), stock splits, Binance funding/L-S/status, plus bring-your-own JSON/JSONL series (`KERONIS_REGISTER_ALT_DATA`).
 
-Excerpt from [`binance_onnx_perp.cpp`](src/cpp/packages/strategies/binance_onnx_perp/binance_onnx_perp.cpp) (also see [`polymarket_digital.cpp`](src/cpp/packages/strategies/polymarket_digital/polymarket_digital.cpp) for cross-venue Polymarket CLOB execution):
+### Backtesting & Paper Trading ([quickstart](https://engine.keronis.ai/quickstart/) · [live & paper](https://engine.keronis.ai/live-and-paper/))
+- **[`backtest_runner`](src/cpp/packages/backtest_runner/src/main.cpp) & [`Core::BacktestState`](src/cpp/packages/trading_engine/include/market_making/backtest_state.h)** — Offline Parquet replay through the exact same strategy callbacks with resting-book fill and cancel-latency simulation.
+- **[`Live::PaperExchange`](src/cpp/packages/live_infra/include/live_infra/paper_exchange.h)** — Simulated live venue matching aggressor and resting maker orders against real-time depth and trade ranges before deploying real capital.
 
-```cpp
-void compute_predictions(Core::Engine& engine, Core::Strategy& strategy) {
-    auto sm = MarketData::StateMachineDispatcher::get_instance().get_machine(
-        "windowed_taker_flow");
-    auto features = sm ? sm->emit_state() : std::nullopt;
-    if (!features || features->empty()) return;
+### Live Runtime, Venues & Ops ([live & paper](https://engine.keronis.ai/live-and-paper/) · [venues](https://engine.keronis.ai/custom-venues/) · [control server](https://engine.keronis.ai/control-server/))
+- **[`Live::StateUpdater`](src/cpp/packages/live_infra/include/live_infra/state_updater.h)** — Main live trade loop, order routing, disk crash recovery, DB snapshots, and liveness heartbeats.
+- **[`Live::QuoteHolds`](src/cpp/packages/live_infra/include/live_infra/quote_holds.h) & [`AccountStreamManager`](src/cpp/packages/live_infra/include/live_infra/account_stream_manager.h)** — Postgres-backed quote-pull/dead-man's-switch (`quote_guard`) safety and direct private account WebSockets.
+- **Native C++ Venue Clients** — [`PolymarketClient`](src/cpp/packages/common/include/trading/polymarket_client.h) (EIP-712 bulk signing), [`HyperliquidClient`](src/cpp/packages/common/include/trading/hyperliquid_client.h) (+ Rust [`hyperliquid_signer`](src/rust/hyperliquid_signer/src/lib.rs)), and [`AsterClient`](src/cpp/packages/common/include/trading/aster_client.h).
+- **[`cpp_live_proxy`](src/py/cpp_live_proxy/cpp_live_proxy/main.py)** — Bundled Python FastAPI proxy for CCXT crypto exchanges, IBKR equities, user-data WebSockets, and Polymarket collateral rebalancing.
+- **[`EngineControl::Server`](src/cpp/packages/engine_control_server/include/engine_control_server/server.h)** — Embedded localhost HTTP server for inspecting live orders, inventory, and books, plus gated control endpoints.
+- **[`export_strategy_config`](src/cpp/packages/live_infra/tools/export_strategy_config.cpp)** — CLI utility exporting live Postgres strategy rows into backtest `config.json`.
 
-    float score = 0.5f;
-    if (!strategy.strategy_config.strategy_models.empty()) {
-        auto model = get_or_load_model(
-            strategy.strategy_config.strategy_models.front().path_to_model);
-        if (model && features->size() == model->get_input_size()) {
-            score = model->predict(*features);
-        }
-    }
+## Build and Test
 
-    const long long now_ms = engine.get_time();
-    for (auto& [symbol, ticker] : strategy.trade_tickers) {
-        ticker->atomic_signal_main.store(score, now_ms);
-    }
-}
-```
-
-## Build and test
-
-Requirements (Linux): CMake >= 3.24, C++20 compiler, Ninja, [vcpkg](https://github.com/microsoft/vcpkg), Rust toolchain (for `src/rust/hyperliquid_signer`), and Python 3 with `pyarrow` in a venv for the quickstart data generator.
+Requires Linux, CMake >= 3.24, a C++20 compiler, [vcpkg](https://github.com/microsoft/vcpkg) (`VCPKG_ROOT` or `./vcpkg`), Rust (for `hyperliquid_signer`), and Python 3 with `pyarrow` for the example backtest.
 
 ```bash
 export VCPKG_ROOT=/path/to/vcpkg
-ORT=$(./scripts/fetch_onnxruntime.sh)
-cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-  -DCMAKE_TOOLCHAIN_FILE="$VCPKG_ROOT/scripts/buildsystems/vcpkg.cmake" \
-  -DONNXRUNTIME_ROOT="$ORT"
-cmake --build build -j"$(nproc)"
-
-./build/bin/trading_engine_tests
-./build/bin/live_infra_tests "[state_machines],[paper_exchange],[paper_trading],[quote_holds],[normalized_trade],[lighter_market_data],[ohlcv]"
+make build
+make test
 ```
 
-Run the bundled `sma_crossover` backtest:
+Run the example `sma_crossover` backtest:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install pyarrow
-PYTHON=.venv/bin/python ./examples/quickstart_backtest/run.sh ./build/bin/backtest_runner
+make backtest
 ```
-
-See [Quickstart](https://engine.keronis.ai/quickstart/), [Architecture](https://engine.keronis.ai/architecture/), and [Live & Paper Trading](https://engine.keronis.ai/live-and-paper/).
-
-## Status and disclaimer
-
-The full stack ships in this repository: C++20 engine, 260+ Catch2 tests, streaming feature state machines, ONNX Runtime inference, `backtest_runner`, `historical_feature_gen`, `PaperExchange`, `deploy/` PostgreSQL schema and seed templates, and `src/py/cpp_live_proxy` for CCXT exchanges, IBKR equities, and venue credentials.
-
-Provided as-is under Apache-2.0 with no warranty. Automated trading carries risk of financial loss.
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). MPFR and GMP are LGPL and are always linked as shared libraries.
+Apache-2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE). MPFR and GMP are LGPL and linked as shared libraries. Provided as-is with no warranty; automated trading carries risk of financial loss.
