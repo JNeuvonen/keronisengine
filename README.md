@@ -4,7 +4,7 @@
 [![Docs](https://github.com/JNeuvonen/keronisengine/actions/workflows/pages.yml/badge.svg)](https://engine.keronis.ai/)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-KeronisEngine is an open-source C++20 trading and real-time ML inference engine for electronic markets. It runs market-data ingestion, streaming feature state machines, in-process ONNX Runtime models, order books, risk checks, and venue execution in a single binary.
+KeronisEngine is an open-source C++20 systematic trading stack for US equities, crypto, and prediction markets. You bring the alpha and train your own models; KeronisEngine handles everything from offline bar/feature dataset generation and backtesting to live paper trading, in-process ONNX inference, risk checks, and venue execution using the same C++ strategy code end to end.
 
 Docs: **[engine.keronis.ai](https://engine.keronis.ai/)** ([Quickstart](https://engine.keronis.ai/quickstart/) · [Architecture](https://engine.keronis.ai/architecture/) · [llms.txt](https://engine.keronis.ai/llms.txt))
 
