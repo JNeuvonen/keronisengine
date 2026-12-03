@@ -2,9 +2,9 @@
 import { Code } from '@astrojs/starlight/components';
 import TickPipelineStepper from '../components/TickPipelineStepper.astro';
 
-const title = 'KeronisEngine — C++20 Systematic Trading Stack';
+const title = 'KeronisEngine — High-Performance Infrastructure for Systematic Trading';
 const description =
-  'Open-source C++20 systematic trading stack for US equities, crypto, and prediction markets. Offline bar/feature generation, backtesting, paper trading, in-process ONNX inference, and live execution.';
+  'C++20 trading engine for predictive models and algorithmic strategies across markets. Unified research, simulation, and live execution.';
 
 const codePolymarketDigital = `// src/cpp/packages/strategies/polymarket_digital/polymarket_digital.cpp
 // Polymarket digital options market making / high-frequency pricer:
@@ -944,9 +944,10 @@ KERONIS_REGISTER_STATE_MACHINE("spread", SpreadSM);`;
       <!-- Clean, confident, breathing Hero -->
       <section class="hero">
         <div class="meta-line">Apache-2.0 · C++20 · Linux</div>
-        <h1>C++20 systematic trading stack, from raw ticks to live execution.</h1>
+        <h1>High-performance infrastructure for systematic trading.</h1>
         <p class="lead">
-          Open-source infrastructure for US equities, crypto, and prediction markets. You bring the alpha and train your own models; KeronisEngine handles offline bar/feature generation, backtesting, paper trading, in-process ONNX inference, risk checks, and venue execution using the same C++ code end to end.
+          C++20 trading engine for predictive models and algorithmic strategies across markets.
+          Unified research, simulation, and live execution.
         </p>
 
         <div class="actions">
@@ -966,19 +967,19 @@ KERONIS_REGISTER_STATE_MACHINE("spread", SpreadSM);`;
       <div class="evidence" aria-label="Key performance figures">
         <div class="ev-item">
           <div class="ev-num"><span>&lt;1 ms</span></div>
-          <div class="ev-lbl">Tick → features → ONNX inference → order</div>
+          <div class="ev-lbl">Tick → features → inference → order</div>
         </div>
         <div class="ev-item">
-          <div class="ev-num"><span>$100</span>/mo</div>
-          <div class="ev-lbl">All US equities raw trade &amp; BBA feeds + crypto L2 on one Hetzner box</div>
-        </div>
-        <div class="ev-item">
-          <div class="ev-num"><span>2</span> feature paths</div>
-          <div class="ev-lbl">Bar sampling (create_bars) or O(1) tick state machines</div>
+          <div class="ev-num"><span>10k+</span> msg/s</div>
+          <div class="ev-lbl">Full-exchange feeds and live scoring per host</div>
         </div>
         <div class="ev-item">
           <div class="ev-num"><span>1</span> codebase</div>
-          <div class="ev-lbl">Same C++ strategies in backtest, paper &amp; live</div>
+          <div class="ev-lbl">Identical C++ features in research &amp; live</div>
+        </div>
+        <div class="ev-item">
+          <div class="ev-num"><span>Predictive</span> models</div>
+          <div class="ev-lbl">Native C++ inference via ONNX Runtime</div>
         </div>
       </div>
 
@@ -1029,7 +1030,7 @@ KERONIS_REGISTER_STATE_MACHINE("spread", SpreadSM);`;
               <!-- Top row -->
               <rect x="20" y="44" width="156" height="68" rx="4" fill="#0b0f17" stroke="#2a3548" />
               <text x="32" y="74" fill="#f1f5f9" font-family="Inter, sans-serif" font-size="13" font-weight="600">Parquet History</text>
-              <text x="32" y="94" fill="#94a3b8" font-family="IBM Plex Mono, monospace" font-size="9.5">Trades · Bars · Alt-Data</text>
+              <text x="32" y="94" fill="#94a3b8" font-family="IBM Plex Mono, monospace" font-size="9.5">OHLCV · Trades · L2</text>
 
               <rect x="218" y="44" width="148" height="68" rx="4" fill="#0b0f17" stroke="#2a3548" />
               <text x="230" y="74" fill="#f1f5f9" font-family="Inter, sans-serif" font-size="13" font-weight="600">Event Replay</text>
@@ -1037,7 +1038,7 @@ KERONIS_REGISTER_STATE_MACHINE("spread", SpreadSM);`;
 
               <rect x="404" y="44" width="182" height="68" rx="4" fill="#0d1826" stroke="#38bdf8" stroke-width="1.3" />
               <text x="416" y="74" fill="#f1f5f9" font-family="Inter, sans-serif" font-size="13" font-weight="600">Feature Engine</text>
-              <text x="416" y="94" fill="#38bdf8" font-family="IBM Plex Mono, monospace" font-size="9.5">Bars or O(1) SMs</text>
+              <text x="416" y="94" fill="#38bdf8" font-family="IBM Plex Mono, monospace" font-size="9.5">Emit training panels</text>
 
               <rect x="628" y="44" width="178" height="68" rx="4" fill="#0b0f17" stroke="#2a3548" />
               <text x="640" y="74" fill="#f1f5f9" font-family="Inter, sans-serif" font-size="13" font-weight="600">Train Offline</text>
@@ -1099,8 +1100,8 @@ KERONIS_REGISTER_STATE_MACHINE("spread", SpreadSM);`;
               <text x="28" y="154" fill="#94a3b8" font-family="IBM Plex Mono, monospace" font-size="9.5">Multi-outcome L2</text>
 
               <rect x="16" y="190" width="148" height="56" rx="4" fill="#0b0f17" stroke="#2a3548" />
-              <text x="28" y="214" fill="#f1f5f9" font-family="Inter, sans-serif" font-size="12.5" font-weight="600">Equities &amp; Alt-Data</text>
-              <text x="28" y="232" fill="#94a3b8" font-family="IBM Plex Mono, monospace" font-size="9.5">Massive · IBKR · Custom</text>
+              <text x="28" y="214" fill="#f1f5f9" font-family="Inter, sans-serif" font-size="12.5" font-weight="600">Equities &amp; Custom</text>
+              <text x="28" y="232" fill="#94a3b8" font-family="IBM Plex Mono, monospace" font-size="9.5">IBKR · Sports · Any</text>
 
               <rect x="232" y="22" width="632" height="236" rx="4" fill="rgba(56,189,248,0.03)" stroke="#2a3548" stroke-dasharray="4 4" />
               <text x="246" y="43" fill="#38bdf8" font-family="IBM Plex Mono, monospace" font-size="10" font-weight="600">SINGLE C++20 PROCESS · SUB-MILLISECOND HOT PATH</text>
@@ -1140,16 +1141,16 @@ KERONIS_REGISTER_STATE_MACHINE("spread", SpreadSM);`;
 
         <div class="pillars">
           <div class="pillar">
-            <h3>Bars or O(1) state machines</h3>
-            <p>Generate time, dollar, or tick-count bars via <code>create_bars</code>, or compile O(1) C++ state machines (<code>historical_feature_gen</code>) that run identically in research and live.</p>
+            <h3>Unified feature engine</h3>
+            <p>Feature state machines compile once and run identically across offline Parquet generation, paper trading, and live execution.</p>
           </div>
           <div class="pillar">
-            <h3>Bring your own models &amp; alt-data</h3>
-            <p>Train in any ML stack and export to ONNX for in-process C++ inference. Join point-in-time alternative data offline and live via <code>CustomSeriesModule</code>.</p>
+            <h3>Native model inference</h3>
+            <p>ONNX Runtime runs in-process alongside market making, options pricing, and cross-venue strategies.</p>
           </div>
           <div class="pillar">
-            <h3>Parity from backtest to live</h3>
-            <p>Validate with <code>backtest_runner</code> and <code>PaperExchange</code> before live capital, with risk caps, durable <code>QuoteHolds</code>, and out-of-tree strategy plugins.</p>
+            <h3>Extensible execution stack</h3>
+            <p>Includes the C++20 engine, backtester, paper venue, and CCXT/IBKR proxy, with modular interfaces for custom venues and feeds.</p>
           </div>
         </div>
       </section>
@@ -1187,8 +1188,8 @@ KERONIS_REGISTER_STATE_MACHINE("spread", SpreadSM);`;
           <button class="asset-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="asset-equities" id="atab-equities">
             US Equities (Massive.com + IBKR)
           </button>
-          <button class="asset-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="asset-altdata" id="atab-altdata">
-            Alternative Data &amp; Custom Feeds
+          <button class="asset-tab" role="tab" aria-selected="false" tabindex="-1" aria-controls="asset-sports" id="atab-sports">
+            Sports &amp; Custom Event Feeds
           </button>
         </div>
 
@@ -1283,33 +1284,31 @@ KERONIS_REGISTER_STATE_MACHINE("spread", SpreadSM);`;
           </div>
         </div>
 
-        <div class="asset-panel" id="asset-altdata" role="tabpanel" aria-labelledby="atab-altdata">
+        <div class="asset-panel" id="asset-sports" role="tabpanel" aria-labelledby="atab-sports">
           <div class="asset-copy">
-            <h3>Point-in-Time Alternative Data &amp; Custom Feeds</h3>
+            <h3>Sports Betting &amp; Custom Event Markets</h3>
             <p>
-              Join external signals offline and serve them lock-free at inference time with
-              <code>CustomSeriesModule</code> (JSON/JSONL) or typed C++ plugins via
-              <code>KERONIS_REGISTER_ALT_DATA</code>—alongside built-in SEC filings, stock splits, and funding modules.
+              Multi-outcome books and modular stream interfaces support sportsbooks, betting exchanges,
+              and custom event feeds.
             </p>
             <div class="venue-list">
-              <span class="vtag native">CustomSeriesModule</span>
-              <span class="vtag native">as_of_ms Point-in-Time</span>
-              <span class="vtag">SEC · Splits · Funding</span>
-              <span class="vtag">Zero-Lock Snapshots</span>
+              <span class="vtag native">Multi-Outcome Books</span>
+              <span class="vtag">Probability Pricing</span>
+              <span class="vtag">Modular Stream Adapters</span>
             </div>
-            <a href="/data-and-alt-data/" class="inline-link">Data &amp; alt-data documentation →</a>
+            <a href="/architecture/" class="inline-link">Module boundaries in Architecture →</a>
           </div>
-          <div class="trace-box" aria-label="Alternative data lookup trace">
+          <div class="trace-box" aria-label="Event market execution trace">
             <div class="trace-head">
-              <span>alt_data · CustomSeriesModule</span>
-              <span>POINT-IN-TIME</span>
+              <span>event_market · OUTCOME BOOK</span>
+              <span>EXTENSIBLE</span>
             </div>
             <div class="trace-body">
-              <div class="trace-row"><span>source</span><strong class="acc">&lt;root&gt;/my_signal/BTCUSDT.jsonl</strong></div>
-              <div class="trace-row"><span>query</span><strong>latest_value("BTCUSDT", as_of_ms)</strong></div>
-              <div class="trace-row"><span>invariant</span><strong>available_ts_ms &lt;= as_of_ms</strong></div>
-              <div class="trace-row"><span>reload</span><strong class="sig">Lock-free shared_ptr swap</strong></div>
-              <div class="trace-out">→ Same point-in-time series in offline training and live inference</div>
+              <div class="trace-row"><span>contract</span><strong>Binary / Multi-Outcome Event</strong></div>
+              <div class="trace-row"><span>model_fair_prob</span><strong class="acc">0.585 (ONNX)</strong></div>
+              <div class="trace-row"><span>implied_prob</span><strong>0.540 (1.85 decimal)</strong></div>
+              <div class="trace-row"><span>edge</span><strong class="sig">+4.5%</strong></div>
+              <div class="trace-out">→ Reuse ONNX scoring, inventory caps, and paper sim</div>
             </div>
           </div>
         </div>
