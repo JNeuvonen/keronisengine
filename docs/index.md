@@ -1,6 +1,6 @@
 # Documentation
 
-KeronisEngine is an open-source C++20 trading engine for predictive models and systematic strategies. Streaming feature state machines, in-process ONNX Runtime inference, order books, risk checks, and venue execution run in a single process across historical replay, paper trading, and live execution.
+KeronisEngine is an open-source C++20 systematic trading stack for US equities, crypto, and prediction markets. You bring the alpha and train your own models; KeronisEngine handles everything from offline bar/feature dataset generation and backtesting to live paper trading, in-process ONNX inference, risk checks, and venue execution using the same C++ strategy code end to end.
 
 For a visual breakdown of module boundaries, threading, and memory layout, see [Architecture](architecture.md).
 
@@ -22,7 +22,7 @@ For a visual breakdown of module boundaries, threading, and memory layout, see [
 | [Core Primitives & Invariants](core-primitives.md) | Ownership, locking contracts, and sharp edges of `OhlcvDataset`, `MarketDataStreams`, `Core::Engine`, `TradeTicker`, `StateUpdater`, `PaperExchange`, and `QuoteHolds`. |
 | [Strategies](strategies.md) | Walkthroughs of `polymarket_digital`, `binance_onnx_perp`, and `cross_venue_arb`, locking rules, and out-of-tree builds (`-DKERONIS_STRATEGY_DIRS`). |
 | [State Machines & ONNX](state-machines.md) | Writing streaming C++ `StrategyStateMachine` classes, warmup guards, live reconnect catch-up, and `OnnxModel::predict()`. |
-| [Data, Alt-Data & Historical Modeling](data-and-alt-data.md) | `OhlcvDataset`, point-in-time SEC EDGAR filings & XBRL facts (CIK-keyed), stock splits, Binance funding/L-S series, and `HistoricalReader` layouts. |
+| [Data, Alt-Data & Historical Modeling](data-and-alt-data.md) | `OhlcvDataset`, offline `create_bars` (time/dollar/tick), point-in-time SEC EDGAR filings & XBRL facts, stock splits, Binance funding/L-S series, `CustomSeriesModule`, and `HistoricalReader`. |
 | [Custom Venues & Feeds](custom-venues.md) | Adding CCXT/proxy adapters, `MarketDataStreams` feeds, native execution clients, and multi-outcome event markets. |
 
 ### Operations & Reference
@@ -35,9 +35,9 @@ For a visual breakdown of module boundaries, threading, and memory layout, see [
 
 ## End-to-end workflow
 
-1. **Offline feature generation (`historical_feature_gen`):** Replay partitioned Parquet data through a compiled `StrategyStateMachine` to emit training panels. Train in Python (LightGBM, XGBoost, PyTorch) and export to `.onnx`.
-2. **Historical backtest (`backtest_runner`):** Replay Parquet bars, trades, order books, and precomputed `market_data.predictions` through your strategy with configurable latency, fees, leverage, and Polymarket queue-notional fills. Emits `summary.json`, `trades.json`, and `equity_curve.json`.
-3. **Paper and live execution (`live_infra`):** Run the same compiled `StrategyStateMachine` and `.onnx` model against live feeds with `PaperExchange` (taker at `ack + latency`, maker against resting quotes and subsequent prints, immediate cancel stop), then connect live accounts with durable quote holds and HTTP introspection.
+1. **Offline dataset & feature generation (`create_bars` / `historical_feature_gen`):** Build time, dollar-volume, or tick-count OHLCV bars from raw trades with `create_bars`, or replay raw tick streams through a compiled `O(1)` `StrategyStateMachine` via `historical_feature_gen`. Join external alternative data offline and serve it point-in-time at inference via `CustomSeriesModule`. Train your models in whatever stack you prefer (LightGBM, XGBoost, PyTorch, etc.) and export to `.onnx`.
+2. **Historical backtest (`backtest_runner`):** Replay Parquet bars, trades, order books, and precomputed `market_data.predictions` through the exact same C++ strategy callbacks with configurable latency, fees, leverage, and Polymarket queue-notional fills. Emits `summary.json`, `trades.json`, and `equity_curve.json`.
+3. **Paper and live execution (`live_infra`):** Run the same compiled `StrategyStateMachine`, `CustomSeriesModule` alt-data, and `.onnx` model against live feeds with `PaperExchange` before connecting live accounts with risk caps, durable `QuoteHolds`, and HTTP introspection.
 
 ## Supported venues & adapters
 
@@ -50,12 +50,12 @@ For a visual breakdown of module boundaries, threading, and memory layout, see [
 | **Binance / Bybit / OKX / Gate.io / Bitget** | Native WS / Parquet | Bundled `cpp_live_proxy` | CCXT execution and user-data WebSockets (`src/py/cpp_live_proxy`) |
 | **Coinbase** | Parquet / external | Bundled `cpp_live_proxy` | CCXT execution via `cpp_live_proxy` |
 | **US Equities (Polygon.io / Massive.com + IBKR)** | Polygon.io / Parquet | Bundled `cpp_live_proxy` | Interactive Brokers Gateway and active-plus-delisted US equity catalog (`POLYGON_API_KEY`) |
-| **Sports & custom event markets** | Modular streams | Modular ticker & proxy | Multi-outcome order books and stream interfaces |
+| **Custom venues & alt-data** | Modular streams / `CustomSeriesModule` | Modular ticker & proxy | Point-in-time JSON/JSONL series (`CustomSeriesModule`), `KERONIS_REGISTER_ALT_DATA`, and extensible venue adapters |
 
 ## Included in the repository
 
 - **Platform:** Linux, C++20 (engine), Rust (Hyperliquid signer), Python 3.12 (bundled `cpp_live_proxy`).
-- **Examples & tests:** 260+ Catch2 unit tests, 2 streaming feature templates (`windowed_taker_flow`, `spread`), 3 compiled example strategies (`polymarket_digital`, `binance_onnx_perp`, `cross_venue_arb`), `sma_crossover` quickstart backtest, and `deploy/` SQL schema & config templates.
+- **Binaries & tests:** `live_infra`, `backtest_runner`, `historical_feature_gen`, `create_bars`, `export_strategy_config`, 270+ Catch2 unit tests, 2 streaming feature templates (`windowed_taker_flow`, `spread`), flagship strategies (`polymarket_digital`, `binance_onnx_perp`, `cross_venue_arb`, `discretionary`, `sma_crossover`), and `deploy/` SQL schema & config templates.
 - **Machine-readable docs:** [`/llms.txt`](https://engine.keronis.ai/llms.txt) and [`/llms-full.txt`](https://engine.keronis.ai/llms-full.txt).
 
 !!! warning "Disclaimer"

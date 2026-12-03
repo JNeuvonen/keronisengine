@@ -52,6 +52,19 @@ Docs: **[engine.keronis.ai](https://engine.keronis.ai/)** ([Quickstart](https://
 - **[`EngineControl::Server`](src/cpp/packages/engine_control_server/include/engine_control_server/server.h)** — Embedded localhost HTTP server for inspecting live orders, inventory, and books, plus gated control endpoints.
 - **[`export_strategy_config`](src/cpp/packages/live_infra/tools/export_strategy_config.cpp)** — CLI utility exporting live Postgres strategy rows into backtest `config.json`.
 
+## Documentation
+
+Full documentation lives at **[engine.keronis.ai](https://engine.keronis.ai/)**:
+
+- [Quickstart](https://engine.keronis.ai/quickstart/) — build, run tests, and run the example backtest
+- [Architecture](https://engine.keronis.ai/architecture/) — system overview and tick-to-order dataflow
+- [Core Primitives & Invariants](https://engine.keronis.ai/core-primitives/) — ownership, threading, and locking contracts
+- [Strategies](https://engine.keronis.ai/strategies/) — writing out-of-tree C++20 strategies without forking
+- [State Machines & ONNX](https://engine.keronis.ai/state-machines/) — `O(1)` tick features and in-process ONNX inference
+- [Data, Alt-Data & Historical Modeling](https://engine.keronis.ai/data-and-alt-data/) — OHLCV bars (`create_bars`), SEC/splits/funding, and `CustomSeriesModule`
+- [Live & Paper Trading](https://engine.keronis.ai/live-and-paper/) · [Custom Venues](https://engine.keronis.ai/custom-venues/) · [Control Server API](https://engine.keronis.ai/control-server/)
+- Agent / LLM-friendly Markdown: **[llms.txt](https://engine.keronis.ai/llms.txt)** · **[llms-full.txt](https://engine.keronis.ai/llms-full.txt)**
+
 ## Build and Test
 
 Requires Linux, CMake >= 3.24, a C++20 compiler, [vcpkg](https://github.com/microsoft/vcpkg) (`VCPKG_ROOT` or `./vcpkg`), Rust (for `hyperliquid_signer`), and Python 3 with `pyarrow` for the example backtest.
