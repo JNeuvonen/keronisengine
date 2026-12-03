@@ -58,5 +58,11 @@ For a visual breakdown of module boundaries, threading, and memory layout, see [
 - **Binaries & tests:** `live_infra`, `backtest_runner`, `historical_feature_gen`, `create_bars`, `export_strategy_config`, 270+ Catch2 unit tests, 2 streaming feature templates (`windowed_taker_flow`, `spread`), flagship strategies (`polymarket_digital`, `binance_onnx_perp`, `cross_venue_arb`, `discretionary`, `sma_crossover`), and `deploy/` SQL schema & config templates.
 - **Machine-readable docs:** [`/llms.txt`](https://engine.keronis.ai/llms.txt) and [`/llms-full.txt`](https://engine.keronis.ai/llms-full.txt).
 
+## Dependencies
+
+- **Build (Linux):** CMake >= 3.24, C++20 compiler (GCC 13+ or Clang 17+), Ninja, [vcpkg](https://github.com/microsoft/vcpkg), Rust (`cargo` for `hyperliquid_signer`), and Python 3 + `pyarrow` for the quickstart data generator. ONNX Runtime is fetched automatically by `make build`.
+- **Runtime — offline (`backtest_runner`, `create_bars`, `historical_feature_gen`):** local `DATA_DIR_ROOT` directory only (no database, NATS, or proxy required).
+- **Runtime — live & paper (`live_infra`, `export_strategy_config`):** PostgreSQL (`DB_CONNECTION_STR`, initialized via [`./deploy/migrate.sh`](https://github.com/JNeuvonen/keronisengine/blob/main/deploy/migrate.sh)) and local disk for `DATA_DIR_ROOT` + `TradingState` recovery. Optional: NATS (`ENABLE_NATS=0` disables it) and `cpp_live_proxy` (Python 3.12, only for CCXT exchanges or IBKR equities; Polymarket, Hyperliquid, and Aster run natively in C++).
+
 !!! warning "Disclaimer"
     Apache-2.0 licensed, provided as-is without warranty. Validate strategies in `backtest_runner` and `PaperExchange` before connecting live capital.

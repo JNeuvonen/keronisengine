@@ -69,8 +69,6 @@ Full documentation lives at **[engine.keronis.ai](https://engine.keronis.ai/)**:
 
 ## Build and Test
 
-Requires Linux, CMake >= 3.24, a C++20 compiler, [vcpkg](https://github.com/microsoft/vcpkg) (`VCPKG_ROOT` or `./vcpkg`), Rust (for `hyperliquid_signer`), and Python 3 with `pyarrow` for the example backtest.
-
 ```bash
 export VCPKG_ROOT=/path/to/vcpkg
 make build
@@ -83,6 +81,12 @@ Run the example `sma_crossover` backtest:
 python3 -m venv .venv && .venv/bin/pip install pyarrow
 make backtest
 ```
+
+## Dependencies
+
+- **Build (Linux):** CMake >= 3.24, C++20 compiler (GCC 13+ or Clang 17+), Ninja, [vcpkg](https://github.com/microsoft/vcpkg) (`VCPKG_ROOT` or `./vcpkg`), Rust (`cargo` for `hyperliquid_signer`), and Python 3 + `pyarrow` for the example backtest data generator. ONNX Runtime is fetched automatically by `make build`.
+- **Runtime — offline (`backtest_runner`, `create_bars`, `historical_feature_gen`):** local `DATA_DIR_ROOT` directory only (no database, NATS, or proxy required).
+- **Runtime — live & paper (`live_infra`, `export_strategy_config`):** PostgreSQL (`DB_CONNECTION_STR`, bootstrapped via [`./deploy/migrate.sh`](deploy/migrate.sh)) and local disk for `DATA_DIR_ROOT` + `TradingState` recovery. Optional: NATS (`ENABLE_NATS=0` disables it) and [`cpp_live_proxy`](src/py/cpp_live_proxy) (Python 3.12, only for CCXT exchanges or IBKR equities; Polymarket, Hyperliquid, and Aster run natively in C++).
 
 ## License
 
