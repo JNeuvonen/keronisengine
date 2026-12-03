@@ -23,6 +23,11 @@
 | `NATS_URL` | `nats://localhost:4222` | NATS server URL |
 | `IS_PROD` | unset / `0` | When `1`, non-paper strategies require a fresh `quote_guard` heartbeat in `engine_health` (`engine_instance = 'quote_guard'`) |
 | `IS_ORDER_CREATION_DISABLED` | `0` | Set to `1` to block live order submissions |
+| `ENGINE_ORDER_THREADS` | `64` | Worker threads for `Core::Engine::order_thread_pool` (blocking order submission I/O) |
+| `ENGINE_CANCEL_THREADS` | `32` | Worker threads for `Core::Engine::cancel_order_thread_pool` (isolated from order bursts) |
+| `ENGINE_STRATEGY_THREADS` | `max(1, hw)` | Worker threads for `Core::Engine::strategy_thread_pool` |
+| `ENGINE_PREDICTION_THREADS` | `max(1, hw)` | Worker threads for `Core::Engine::generate_predictions_thread_pool` |
+| `ENGINE_PERIODIC_THREADS` | `max(2, hw/4)` | Worker threads for `Core::Engine::periodic_tasks_thread_pool` |
 | `PAPER_SLIPPAGE_BPS` | `3` | Slippage in bps applied by `PaperExchange` |
 | `HYPERLIQUID_DIRECT_SIGNING` | `1` | Native Rust Hyperliquid signing (`0` to disable) |
 | `HYPERLIQUID_USE_TESTNET` | `0` | Target Hyperliquid testnet (`0` / unset = mainnet) |

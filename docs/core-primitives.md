@@ -56,7 +56,7 @@ Header: [`src/cpp/packages/trading_engine/include/market_making/engine.h`](https
 
 Process-wide singleton matching the one-process-per-host runtime model (unit tests reset state explicitly between cases). Owns:
 
-- **Thread pools:** `generate_predictions_thread_pool` (`hardware_concurrency()`), `strategy_thread_pool` (`hardware_concurrency()`), `order_thread_pool` (`200` workers), `cancel_order_thread_pool` (`100` workers), and `periodic_tasks_thread_pool` (`max(2, hardware_concurrency() / 4)`).
+- **Thread pools:** `generate_predictions_thread_pool` (`ENGINE_PREDICTION_THREADS`, default `max(1, hardware_concurrency)`), `strategy_thread_pool` (`ENGINE_STRATEGY_THREADS`, default `max(1, hardware_concurrency)`), `order_thread_pool` (`ENGINE_ORDER_THREADS`, default `64`), `cancel_order_thread_pool` (`ENGINE_CANCEL_THREADS`, default `32`), and `periodic_tasks_thread_pool` (`ENGINE_PERIODIC_THREADS`, default `max(2, hardware_concurrency / 4)`).
 - **Market state:** `RingBufferBook` instances, BBA/price caches, and `PolymarketActiveEvent` (`MAX_POLYMARKET_EVENT_OUTCOMES = 10` with atomic per-outcome BBA and last-trade prices; `get_outcome_implied_probability()` uses BBA midpoint in live mode and `last_trade_price` in backtest mode).
 - **Telemetry & markouts:** `MarkoutJob` fill-markout trackers and `EngineMetricSample` observability batches persisted by `live_infra`.
 

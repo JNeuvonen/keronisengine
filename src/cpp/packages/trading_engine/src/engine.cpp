@@ -104,16 +104,35 @@ void Core::Engine::initialize(
             std::chrono::system_clock::now().time_since_epoch())
             .count();
     if (!is_backtest) {
-        order_thread_pool = std::make_unique<ThreadPool>(200);
-        cancel_order_thread_pool = std::make_unique<ThreadPool>(100);
-        strategy_thread_pool =
-            std::make_unique<ThreadPool>(std::thread::hardware_concurrency());
-        generate_predictions_thread_pool =
-            std::make_unique<ThreadPool>(std::thread::hardware_concurrency());
+        auto read_pool_size = [](const char* env_name,
+                                 unsigned default_size) -> unsigned {
+            if (const char* raw = std::getenv(env_name); raw && *raw) {
+                try {
+                    std::size_t pos = 0;
+                    const unsigned long parsed = std::stoul(raw, &pos);
+                    if (pos == std::strlen(raw) && parsed >= 1 &&
+                        parsed <= 4096) {
+                        return static_cast<unsigned>(parsed);
+                    }
+                } catch (...) {
+                }
+            }
+            return default_size;
+        };
+
+        const unsigned hw = std::max(1u, std::thread::hardware_concurrency());
+        order_thread_pool =
+            std::make_unique<ThreadPool>(read_pool_size("ENGINE_ORDER_THREADS", 64));
+        cancel_order_thread_pool =
+            std::make_unique<ThreadPool>(read_pool_size("ENGINE_CANCEL_THREADS", 32));
+        strategy_thread_pool = std::make_unique<ThreadPool>(
+            read_pool_size("ENGINE_STRATEGY_THREADS", hw));
+        generate_predictions_thread_pool = std::make_unique<ThreadPool>(
+            read_pool_size("ENGINE_PREDICTION_THREADS", hw));
         // Every slow write the periodic loop starts lands here, so it must
         // never round down to zero workers or queue one DB write behind another.
         periodic_tasks_thread_pool = std::make_unique<ThreadPool>(
-            std::max(2u, std::thread::hardware_concurrency() / 4));
+            read_pool_size("ENGINE_PERIODIC_THREADS", std::max(2u, hw / 4)));
 
         // Periodic-loop spawns are individually gated by env vars that
         // the test harness sets when it wants deterministic control
