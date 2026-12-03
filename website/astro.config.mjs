@@ -76,6 +76,7 @@ export default defineConfig({
           items: [
             { label: 'Overview', slug: 'docs' },
             { label: 'Quickstart', slug: 'quickstart' },
+            { label: 'Dependencies', slug: 'dependencies' },
             { label: 'Comparison', slug: 'comparison' },
             { label: 'FAQ', slug: 'faq' },
           ],

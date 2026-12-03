@@ -11,6 +11,7 @@ For a visual breakdown of module boundaries, threading, and memory layout, see [
 | Page | Covers |
 |---|---|
 | [Quickstart](quickstart.md) | Native Linux CMake/vcpkg build (`make test`), unit tests, and the synthetic `sma_crossover` backtest. |
+| [Dependencies](dependencies.md) | Build dependencies, runtime dependencies by mode, PostgreSQL `deploy/migrate.sh`, and optional `cpp_live_proxy`. |
 | [Comparison](comparison.md) | Architectural tradeoffs relative to NautilusTrader and HftBacktest. |
 | [FAQ](faq.md) | Direct Q&A on design choices, ONNX inference, hardware, venues, and live operations. |
 

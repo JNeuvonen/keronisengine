@@ -10,6 +10,7 @@ from pathlib import Path
 PAGES = {
     "index.md": ("docs.md", "Documentation", "Documentation hub for KeronisEngine: quickstart, strategies, streaming feature state machines, ONNX inference, and live operations."),
     "quickstart.md": ("quickstart.md", "Quickstart", "Build KeronisEngine natively on Linux with CMake/vcpkg, run unit tests, and execute the example backtest."),
+    "dependencies.md": ("dependencies.md", "Dependencies", "Build and runtime dependencies for offline binaries, live_infra (PostgreSQL, NATS, cpp_live_proxy), and database migrations."),
     "architecture.md": ("architecture.md", "Architecture", "Core modules, data and restart persistence, single-process live runtime with zero-downtime restarts, and offline Parquet pipeline."),
     "strategies.md": ("strategies.md", "Strategies", "Write and register out-of-tree C++20 strategies with KERONIS_REGISTER_STRATEGY and -DKERONIS_STRATEGY_DIRS."),
     "core-primitives.md": ("core-primitives.md", "Core Primitives & Invariants", "Ownership, threading contracts, locking rules, and sharp edges of OhlcvDataset, MarketDataStreams, Core::Engine, TradeTicker, StateUpdater, PaperExchange, and QuoteHolds."),
