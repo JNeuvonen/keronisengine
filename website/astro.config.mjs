@@ -60,7 +60,7 @@ export default defineConfig({
                 div.className = 'mermaid';
                 const lines = Array.from(pre.querySelectorAll('.ec-line'));
                 div.textContent = lines.length
-                  ? lines.map((l) => l.textContent || '').join('\n')
+                  ? lines.map((l) => l.textContent || '').join('\\n')
                   : (pre.textContent || '');
                 const fig = pre.closest('.expressive-code') || pre;
                 fig.replaceWith(div);
