@@ -46,5 +46,8 @@ with zipfile.ZipFile(nupkg) as zf:
 PY
     fi
 fi
+if [[ -f "$root/$asset/lib/libonnxruntime.so" && ! -e "$root/$asset/lib/libonnxruntime.so.1" ]]; then
+    ln -sfn libonnxruntime.so "$root/$asset/lib/libonnxruntime.so.1"
+fi
 ln -sfn "$asset" "$root/onnxruntime"
 echo "$root/onnxruntime"
