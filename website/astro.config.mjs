@@ -58,7 +58,10 @@ export default defineConfig({
               for (const pre of blocks) {
                 const div = document.createElement('div');
                 div.className = 'mermaid';
-                div.textContent = pre.textContent || '';
+                const lines = Array.from(pre.querySelectorAll('.ec-line'));
+                div.textContent = lines.length
+                  ? lines.map((l) => l.textContent || '').join('\n')
+                  : (pre.textContent || '');
                 const fig = pre.closest('.expressive-code') || pre;
                 fig.replaceWith(div);
               }
