@@ -6,7 +6,7 @@ Engineering answers on reliability, order/trade tracking, crash recovery, safety
 
 ### Why open-source a production trading engine?
 
-Execution plumbing is not alpha—edge lives in signals, research, and models. Open-sourcing the engine doesn't give away proprietary strategies (those stay private out-of-tree via `-DKERONIS_STRATEGY_DIRS`), while making the core infrastructure cleaner, better audited, and useful to other systematic traders and engineers.
+We believe the infrastructure around executing signals is becoming practically free in the era of AI—the real value lies in finding alpha, and executing it is no longer the hard part. Open-sourcing the engine doesn't give away proprietary strategies (those stay private out-of-tree via `-DKERONIS_STRATEGY_DIRS`), while making the core infrastructure cleaner, better audited, and useful to other systematic traders and engineers.
 
 ### Is this actually used with real money, or is it a toy project?
 
