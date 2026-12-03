@@ -2,7 +2,7 @@
 
 ## Native build (Linux)
 
-### Prerequisites
+### Build dependencies
 
 - Linux (Ubuntu 24.04 tested in CI), CMake >= 3.24, C++20 compiler (GCC 13+ or Clang 17+)
 - Build tools: `sudo apt-get install -y ninja-build autoconf autoconf-archive automake libtool pkg-config bison flex python3-venv`
@@ -13,11 +13,18 @@
   export VCPKG_ROOT="$HOME/vcpkg"
   ```
 - Rust toolchain (`cargo`) for the Hyperliquid order signer crate (`src/rust/hyperliquid_signer`)
-- Python 3 with `pyarrow` in a virtualenv (only used by `examples/quickstart_backtest/generate_sample_data.py`)
+- Python 3 with `pyarrow` in a virtualenv (used by `examples/quickstart_backtest/generate_sample_data.py`)
+
+### Runtime dependencies
+
+| Mode / Binaries | Required | Optional |
+|---|---|---|
+| **Offline** (`backtest_runner`, `create_bars`, `historical_feature_gen`) | Local `DATA_DIR_ROOT` directory (Parquet/SQLite datasets) | None — no PostgreSQL, NATS, or proxy needed |
+| **Live & Paper** (`live_infra`, `export_strategy_config`) | **PostgreSQL** (`DB_CONNECTION_STR`, initialized via `./deploy/migrate.sh`), local disk for `DATA_DIR_ROOT` & `TradingState` recovery | **NATS** (`ENABLE_NATS=0` disables it), **`cpp_live_proxy`** (Python 3.12, only for CCXT exchanges or IBKR equities; Polymarket/Hyperliquid/Aster run natively in C++) |
 
 ### Compile & test
 
-With `VCPKG_ROOT` exported (or system dependencies installed), `make test` fetches ONNX Runtime, configures CMake/Ninja, compiles all six binaries, and runs the unit tests:
+With `VCPKG_ROOT` exported (or system dependencies installed), `make test` fetches ONNX Runtime, configures CMake/Ninja, compiles all seven binaries, and runs the unit tests:
 
 ```bash
 export VCPKG_ROOT=/path/to/vcpkg
@@ -37,13 +44,14 @@ cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
 cmake --build build -j"$(nproc)"
 ```
 
-This builds six binaries under `build/bin/`:
+This builds seven binaries under `build/bin/`:
 
 | Binary | Purpose |
 |---|---|
 | `backtest_runner` | Event-driven historical replay from a JSON config |
 | `live_infra` | Live and paper trading runtime |
 | `historical_feature_gen` | Offline state-machine feature generator |
+| `create_bars` | Offline bar generator (time, dollar-volume, or tick-count Parquet bars) |
 | `export_strategy_config` | Export a live PostgreSQL strategy row to backtest `config.json` |
 | `trading_engine_tests` | Core engine Catch2 unit tests |
 | `live_infra_tests` | Live infra, `PaperExchange`, `QuoteHolds`, and market-data tests |
@@ -58,8 +66,8 @@ make test
 # Core trading engine suite (225 test cases)
 ./build/bin/trading_engine_tests
 
-# Offline live_infra unit tests (45 test cases)
-./build/bin/live_infra_tests "[paper_exchange],[paper_trading],[quote_holds],[normalized_trade],[lighter_market_data],[ohlcv],[state_machines],[custom_alt_data]"
+# Offline live_infra unit tests (49 test cases)
+./build/bin/live_infra_tests "[paper_exchange],[paper_trading],[quote_holds],[normalized_trade],[lighter_market_data],[ohlcv],[state_machines],[custom_alt_data],[offline_bar_generator]"
 ```
 
 Why the tag filter on `live_infra_tests`? The unfiltered binary also contains live-network and exchange-testnet integration tests that require API keys and live WebSocket connections.
@@ -82,3 +90,18 @@ Output includes periodic NAV/PnL lines and dumps `summary.json`, `trades.json`, 
 [backtest_runner] dumped summary to .../results/summary.json
 [backtest_runner] dumped equity curve to .../results/equity_curve.json
 ```
+
+### Bootstrap PostgreSQL (for `live_infra`)
+
+Offline binaries need no database. To run `live_infra` (paper or live), create a PostgreSQL database and apply the baseline schema and any forward migrations with [`deploy/migrate.sh`](https://github.com/JNeuvonen/keronisengine/blob/main/deploy/migrate.sh):
+
+```bash
+createdb keronis
+export DB_CONNECTION_STR="postgresql://localhost:5432/keronis"
+./deploy/migrate.sh
+
+# Optional: seed an example paper strategy
+psql "$DB_CONNECTION_STR" -f deploy/seed_paper_strategy.sql
+```
+
+See [Live & Paper Trading](live-and-paper.md) for the full `live_infra` + `cpp_live_proxy` setup.
