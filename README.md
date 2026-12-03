@@ -88,6 +88,10 @@ make backtest
 - **Runtime — offline (`backtest_runner`, `create_bars`, `historical_feature_gen`):** local `DATA_DIR_ROOT` directory only (no database, NATS, or proxy required).
 - **Runtime — live & paper (`live_infra`, `export_strategy_config`):** PostgreSQL (`DB_CONNECTION_STR`, bootstrapped via [`./deploy/migrate.sh`](deploy/migrate.sh)) and local disk for `DATA_DIR_ROOT` + `TradingState` recovery. Optional: NATS (`ENABLE_NATS=0` disables it) and [`cpp_live_proxy`](src/py/cpp_live_proxy) (Python 3.12, only for CCXT exchanges or IBKR equities; Polymarket, Hyperliquid, and Aster run natively in C++).
 
+## Contact
+
+For direct inquiries: [neuvonenjarno@gmail.com](mailto:neuvonenjarno@gmail.com). For bug reports or technical questions, open an issue on [GitHub](https://github.com/JNeuvonen/keronisengine/issues).
+
 ## License
 
 Apache-2.0 — see [LICENSE](LICENSE) and [NOTICE](NOTICE). MPFR and GMP are LGPL and linked as shared libraries. Provided as-is with no warranty; automated trading carries risk of financial loss.
