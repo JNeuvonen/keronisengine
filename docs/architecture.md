@@ -14,16 +14,49 @@ flowchart LR
 
 The rest of this page is the deep dive for engineers who want to understand the exact threading, memory layout, and live runtime mechanics.
 
-## Module boundaries
+## Core modules & boundaries
 
+### Trading Core
 | Module | What it owns | What it does not touch |
 |---|---|---|
-| `market_data` | `MarketDataStreamManager`, `MarketDataStreams`, `OhlcvDataset` / `DatasetsManager`, `BarAggregator`, `LighterOrderBook`, `DepthHistory`, `StrategyStateMachine`, `StateMachineDispatcher`, `StateMachineSyncer` | Orders, positions, accounts, venue execution |
-| `trading_engine` | `Core::Engine`, `Core::Strategy`, `Core::TradeTicker` (base), `RingBufferBook`, risk/rate limits, `BacktestState`, `BacktestTradeTicker` | Live sockets, venue signing, PostgreSQL, NATS |
-| `live_infra` | `Live::StateUpdater`, `Live::LiveTradeTicker`, `Live::AccountStreamManager`, `Live::PaperExchange`, `QuoteHolds`, native venue clients, standby handoff | Backtest replay |
-| `backtest_runner` | CLI entry point that parses `config.json`, drives `Core::BacktestState`, and dumps `summary.json`, `trades.json`, `equity_curve.json` | PostgreSQL, NATS, live venues |
-| `historical_feature_gen` | `MergeIterator` + Parquet writer that replays historical data through any registered `StrategyStateMachine` | Orders, strategies, live venues |
-| `engine_control_server` | Embedded localhost HTTP server (`cpp-httplib`) reading/mutating `Core::Engine` | Venue I/O |
+| [`Core::Engine`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/trading_engine/include/market_making/engine.h) | Central singleton orchestrating strategies, market events, order/fill/cancel acks, inventory, risk, and snapshots | Live sockets, venue signing, PostgreSQL, NATS |
+| [`Core::Strategy`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/trading_engine/include/market_making/strategy.h) & [`StrategyRegistry`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/trading_engine/include/market_making/strategy_registry.h) | Strategy config, per-symbol tickers, bound callbacks, and out-of-tree plugin registration (`KERONIS_REGISTER_STRATEGY`, `-DKERONIS_STRATEGY_DIRS`) | Venue I/O, transport |
+| [`Core::TradeTicker`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/trading_engine/include/market_making/ticker.h) | Per-symbol state: active orders/trades, lock-free `AtomicSignal`, rate limits, prediction-market outcome books | Live vs. backtest routing (delegated to subclasses) |
+| [`Core::OrderBook`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/trading_engine/include/market_making/dtypes/orderbook.h) & [`RingBufferBook`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/trading_engine/include/market_making/dtypes/ring_buffer_book.h) | Tick-indexed flat-array L2 order book with seqlock BBA fast path and O(1) updates | Order routing, persistence |
+| [`Core::RiskEngine`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/trading_engine/include/market_making/dtypes/risk_engine.h) | Pre-trade exposure and notional governor across global, account, and symbol levels | Venue I/O |
+| [`OrderPostingPolicy`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/strategies/common/order_posting_policy.h) | Pure deterministic order planner (`Ladder`, `Touch`, `Marketable`) shared across backtest and live | Network I/O, mutable engine state |
+
+### Market Data & Bars
+| Module | What it owns | What it does not touch |
+|---|---|---|
+| [`MarketDataStreams`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/market_data/include/market_data/market_data_streams.h) & [`MarketDataStreamManager`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/market_data/include/market_data/market_data_stream_manager.h) | WebSocket feed manager, zero-allocation BBA pipeline, and declarative live coverage reloads (`MarketDataCoverage`) | Orders, positions, accounts |
+| [`BarAggregator`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/market_data/include/market_data/bar_aggregator.h) & [`OhlcvDataset`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/market_data/include/market_data/ohlcv_dataset.h) | Aggregates raw trade ticks into time, dollar-volume, or tick-count bars (live and offline) with columnar storage and lookahead-safe Parquet reads | Orders, venue execution |
+| [`create_bars`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/market_data/tools/create_bars.cpp) | Standalone CLI tool driving `BarAggregator` offline over raw Parquet trades | Live sockets, strategies, orders |
+| [`DataRecorder`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/market_data/include/market_data/data_recorder.h) & [`DepthHistory`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/market_data/include/market_data/depth_history.h) | Lock-free raw stream frame recorder and rolling L2 depth snapshot ring buffer | Order routing, accounts |
+
+### Features, ML Inference & Alternative Data
+| Module | What it owns | What it does not touch |
+|---|---|---|
+| [`StrategyStateMachine`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/market_data/include/market_data/strategy_state_machine.h) & [`StateMachineDispatcher`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/market_data/include/market_data/state_machine_dispatcher.h) | Stateful O(1) tick-level feature machines fanned out lock-free in live trading and replayed identically offline (`KERONIS_REGISTER_STATE_MACHINE`) | Orders, accounts, execution |
+| [`historical_feature_gen`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/historical_feature_gen/src/main.cpp) | CLI binary replaying registered state machines over historical Parquet streams (`MergeIterator`) to build ML training sets | Orders, strategies, live venues |
+| [`OnnxModel`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/common/include/onnx_model.h) | Thread-safe in-process ONNX Runtime session wrapper for low-latency C++ inference | Model training, venue I/O |
+| [`AltDataManager`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/market_data/include/market_data/alt_data_manager.h) & [`CustomSeriesModule`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/market_data/include/market_data/custom_series_module.h) | Lock-free point-in-time (`as_of_ms`) alt-data snapshots: SEC filings/XBRL (`SecStore`), stock splits, Binance funding/L-S/status, and bring-your-own JSON/JSONL series (`KERONIS_REGISTER_ALT_DATA`) | Orders, live venue sockets |
+
+### Backtesting & Paper Trading
+| Module | What it owns | What it does not touch |
+|---|---|---|
+| [`backtest_runner`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/backtest_runner/src/main.cpp) & [`Core::BacktestState`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/trading_engine/include/market_making/backtest_state.h) | Offline Parquet replay through the exact same strategy callbacks with resting-book fill and cancel-latency simulation; emits `summary.json`, `trades.json`, `equity_curve.json` | PostgreSQL, NATS, live venues |
+| [`Live::PaperExchange`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/live_infra/include/live_infra/paper_exchange.h) | Simulated live venue matching aggressor and resting maker orders against real-time depth and trade ranges before deploying real capital | Real order submission |
+
+### Live Runtime, Venues & Ops
+| Module | What it owns | What it does not touch |
+|---|---|---|
+| [`Live::StateUpdater`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/live_infra/include/live_infra/state_updater.h) | Main live trade loop, order routing, disk crash recovery, DB snapshots, standby handoff, and liveness heartbeats | Backtest replay |
+| [`Live::QuoteHolds`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/live_infra/include/live_infra/quote_holds.h) & [`AccountStreamManager`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/live_infra/include/live_infra/account_stream_manager.h) | Postgres-backed quote-pull/dead-man's-switch (`quote_guard`) safety and direct private account WebSockets | Backtest replay |
+| Native C++ Venue Clients ([`PolymarketClient`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/common/include/trading/polymarket_client.h), [`HyperliquidClient`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/common/include/trading/hyperliquid_client.h), [`AsterClient`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/common/include/trading/aster_client.h)) | Direct C++ execution and EIP-712 signing for Polymarket, Hyperliquid (via bundled Rust [`hyperliquid_signer`](https://github.com/JNeuvonen/keronisengine/blob/main/src/rust/hyperliquid_signer/src/lib.rs)), and Aster | Strategy logic, backtest replay |
+| [`cpp_live_proxy`](https://github.com/JNeuvonen/keronisengine/blob/main/src/py/cpp_live_proxy/cpp_live_proxy/main.py) | Bundled Python FastAPI proxy for CCXT crypto exchanges, IBKR equities, user-data WebSockets, and Polymarket collateral rebalancing | Hot-path book/feature computation |
+| [`EngineControl::Server`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/engine_control_server/include/engine_control_server/server.h) | Embedded localhost HTTP server for inspecting live orders, inventory, and books, plus gated control endpoints | Venue I/O |
+| [`export_strategy_config`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/live_infra/tools/export_strategy_config.cpp) | CLI utility exporting live Postgres strategy rows into backtest `config.json` | Order routing, market data |
 
 The seam between core trading logic and execution is `Core::TradeTicker`: in `live_infra` each symbol uses `Live::LiveTradeTicker` (which routes orders through `Live::StateUpdater`), and in `backtest_runner` each symbol uses `Core::BacktestTradeTicker` (which routes orders into `Core::BacktestState`).
 

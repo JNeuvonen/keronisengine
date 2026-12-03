@@ -2,44 +2,175 @@
 const title = 'Architecture — KeronisEngine';
 const description =
   'Module boundaries, live_infra StateUpdater runtime, standby handoff, offline Parquet pipeline, and RingBufferBook internals.';
-const GH = 'https://github.com/JNeuvonen/keronisengine/tree/main';
+const GH = 'https://github.com/JNeuvonen/keronisengine/blob/main';
 
-const modules = [
+const moduleGroups = [
   {
-    name: 'market_data',
-    href: `${GH}/src/cpp/packages/market_data`,
-    owns: 'MarketDataStreamManager, MarketDataStreams, OhlcvDataset / DatasetsManager, BarAggregator, LighterOrderBook, DepthHistory, StrategyStateMachine, StateMachineDispatcher, StateMachineSyncer',
-    excludes: 'Orders, positions, accounts, venue execution',
+    group: 'Trading Core',
+    docsHref: '/core-primitives/',
+    docsLabel: 'Core Primitives & Strategies',
+    items: [
+      {
+        name: 'Core::Engine',
+        href: `${GH}/src/cpp/packages/trading_engine/include/market_making/engine.h`,
+        owns: 'Central singleton orchestrating strategies, market events, order/fill/cancel acks, inventory, risk, and snapshots.',
+        excludes: 'Live sockets, venue signing, PostgreSQL, NATS',
+      },
+      {
+        name: 'Core::Strategy & StrategyRegistry',
+        href: `${GH}/src/cpp/packages/trading_engine/include/market_making/strategy.h`,
+        owns: 'Strategy config, per-symbol tickers, bound callbacks, and out-of-tree plugin registration (KERONIS_REGISTER_STRATEGY, -DKERONIS_STRATEGY_DIRS).',
+        excludes: 'Venue I/O, transport',
+      },
+      {
+        name: 'Core::TradeTicker',
+        href: `${GH}/src/cpp/packages/trading_engine/include/market_making/ticker.h`,
+        owns: 'Per-symbol trading state: active orders/trades, lock-free AtomicSignal, rate limits, and prediction-market outcome books.',
+        excludes: 'Live vs. backtest routing (delegated to subclasses)',
+      },
+      {
+        name: 'Core::OrderBook & RingBufferBook',
+        href: `${GH}/src/cpp/packages/trading_engine/include/market_making/dtypes/ring_buffer_book.h`,
+        owns: 'Tick-indexed flat-array L2 order book with seqlock BBA fast path and O(1) updates.',
+        excludes: 'Order routing, persistence',
+      },
+      {
+        name: 'Core::RiskEngine',
+        href: `${GH}/src/cpp/packages/trading_engine/include/market_making/dtypes/risk_engine.h`,
+        owns: 'Pre-trade exposure and notional governor across global, account, and symbol levels.',
+        excludes: 'Venue I/O',
+      },
+      {
+        name: 'OrderPostingPolicy',
+        href: `${GH}/src/cpp/packages/strategies/common/order_posting_policy.h`,
+        owns: 'Pure deterministic order planner (Ladder, Touch, Marketable) shared across backtest and live.',
+        excludes: 'Network I/O, mutable engine state',
+      },
+    ],
   },
   {
-    name: 'trading_engine',
-    href: `${GH}/src/cpp/packages/trading_engine`,
-    owns: 'Core::Engine, Core::Strategy, Core::TradeTicker (base), RingBufferBook, risk and rate limits, BacktestState, BacktestTradeTicker',
-    excludes: 'Live sockets, venue signing, PostgreSQL, NATS',
+    group: 'Market Data & Bars',
+    docsHref: '/data-and-alt-data/',
+    docsLabel: 'Data & Alt-Data',
+    items: [
+      {
+        name: 'MarketDataStreams & MarketDataStreamManager',
+        href: `${GH}/src/cpp/packages/market_data/include/market_data/market_data_streams.h`,
+        owns: 'WebSocket feed manager, zero-allocation BBA pipeline, and declarative live coverage reloads (MarketDataCoverage).',
+        excludes: 'Orders, positions, accounts',
+      },
+      {
+        name: 'BarAggregator & OhlcvDataset',
+        href: `${GH}/src/cpp/packages/market_data/include/market_data/bar_aggregator.h`,
+        owns: 'Aggregates raw trade ticks into time, dollar-volume, or tick-count bars (live and offline) with columnar storage and lookahead-safe Parquet reads.',
+        excludes: 'Orders, venue execution',
+      },
+      {
+        name: 'create_bars',
+        href: `${GH}/src/cpp/packages/market_data/tools/create_bars.cpp`,
+        owns: 'Standalone CLI tool driving BarAggregator offline over raw Parquet trades.',
+        excludes: 'Live sockets, strategies, orders',
+      },
+      {
+        name: 'DataRecorder & DepthHistory',
+        href: `${GH}/src/cpp/packages/market_data/include/market_data/data_recorder.h`,
+        owns: 'Lock-free raw stream frame recorder and rolling L2 depth snapshot ring buffer.',
+        excludes: 'Order routing, accounts',
+      },
+    ],
   },
   {
-    name: 'live_infra',
-    href: `${GH}/src/cpp/packages/live_infra`,
-    owns: 'Live::StateUpdater, Live::LiveTradeTicker, Live::AccountStreamManager, Live::PaperExchange, QuoteHolds, native venue clients, standby handoff',
-    excludes: 'Backtest replay',
+    group: 'Features, ML Inference & Alternative Data',
+    docsHref: '/state-machines/',
+    docsLabel: 'State Machines & ONNX',
+    items: [
+      {
+        name: 'StrategyStateMachine & StateMachineDispatcher',
+        href: `${GH}/src/cpp/packages/market_data/include/market_data/strategy_state_machine.h`,
+        owns: 'Stateful O(1) tick-level feature machines fanned out lock-free in live trading and replayed identically offline (KERONIS_REGISTER_STATE_MACHINE).',
+        excludes: 'Orders, accounts, execution',
+      },
+      {
+        name: 'historical_feature_gen',
+        href: `${GH}/src/cpp/packages/historical_feature_gen/src/main.cpp`,
+        owns: 'CLI binary replaying registered state machines over historical Parquet streams (MergeIterator) to build ML training sets.',
+        excludes: 'Orders, strategies, live venues',
+      },
+      {
+        name: 'OnnxModel',
+        href: `${GH}/src/cpp/packages/common/include/onnx_model.h`,
+        owns: 'Thread-safe in-process ONNX Runtime session wrapper for low-latency C++ inference.',
+        excludes: 'Model training, venue I/O',
+      },
+      {
+        name: 'AltDataManager & CustomSeriesModule',
+        href: `${GH}/src/cpp/packages/market_data/include/market_data/custom_series_module.h`,
+        owns: 'Lock-free point-in-time (as_of_ms) alt-data snapshots: built-in SEC filings/XBRL (SecStore), stock splits, Binance funding/L-S/status, plus bring-your-own JSON/JSONL series (KERONIS_REGISTER_ALT_DATA).',
+        excludes: 'Orders, live venue sockets',
+      },
+    ],
   },
   {
-    name: 'backtest_runner',
-    href: `${GH}/src/cpp/packages/backtest_runner`,
-    owns: 'CLI entry point parsing config.json, driving Core::BacktestState, and emitting summary.json, trades.json, equity_curve.json',
-    excludes: 'PostgreSQL, NATS, live venues',
+    group: 'Backtesting & Paper Trading',
+    docsHref: '/quickstart/',
+    docsLabel: 'Quickstart & Live/Paper',
+    items: [
+      {
+        name: 'backtest_runner & Core::BacktestState',
+        href: `${GH}/src/cpp/packages/backtest_runner/src/main.cpp`,
+        owns: 'Offline Parquet replay through the exact same strategy callbacks with resting-book fill and cancel-latency simulation; emits summary.json, trades.json, equity_curve.json.',
+        excludes: 'PostgreSQL, NATS, live venues',
+      },
+      {
+        name: 'Live::PaperExchange',
+        href: `${GH}/src/cpp/packages/live_infra/include/live_infra/paper_exchange.h`,
+        owns: 'Simulated live venue matching aggressor and resting maker orders against real-time depth and trade ranges before deploying real capital.',
+        excludes: 'Real order submission',
+      },
+    ],
   },
   {
-    name: 'historical_feature_gen',
-    href: `${GH}/src/cpp/packages/historical_feature_gen`,
-    owns: 'MergeIterator and Parquet writer replaying historical market data through registered StrategyStateMachines',
-    excludes: 'Orders, strategies, live venues',
-  },
-  {
-    name: 'engine_control_server',
-    href: `${GH}/src/cpp/packages/engine_control_server`,
-    owns: 'Embedded localhost HTTP server (cpp-httplib) exposing introspection and gated runtime controls on Core::Engine',
-    excludes: 'Venue I/O',
+    group: 'Live Runtime, Venues & Ops',
+    docsHref: '/live-and-paper/',
+    docsLabel: 'Live & Paper Trading',
+    items: [
+      {
+        name: 'Live::StateUpdater',
+        href: `${GH}/src/cpp/packages/live_infra/include/live_infra/state_updater.h`,
+        owns: 'Main live trade loop, order routing, disk crash recovery, DB snapshots, standby handoff, and liveness heartbeats.',
+        excludes: 'Backtest replay',
+      },
+      {
+        name: 'Live::QuoteHolds & AccountStreamManager',
+        href: `${GH}/src/cpp/packages/live_infra/include/live_infra/quote_holds.h`,
+        owns: 'Postgres-backed quote-pull/dead-man’s-switch (quote_guard) safety and direct private account WebSockets.',
+        excludes: 'Backtest replay',
+      },
+      {
+        name: 'Native C++ Venue Clients & hyperliquid_signer',
+        href: `${GH}/src/cpp/packages/common/include/trading/polymarket_client.h`,
+        owns: 'Direct C++ execution and EIP-712 signing for Polymarket, Hyperliquid (via bundled Rust hyperliquid_signer cdylib), and Aster.',
+        excludes: 'Strategy logic, backtest replay',
+      },
+      {
+        name: 'cpp_live_proxy',
+        href: `${GH}/src/py/cpp_live_proxy/cpp_live_proxy/main.py`,
+        owns: 'Bundled Python FastAPI proxy for CCXT crypto exchanges, IBKR equities, user-data WebSockets, and Polymarket collateral rebalancing.',
+        excludes: 'Hot-path book/feature computation',
+      },
+      {
+        name: 'EngineControl::Server',
+        href: `${GH}/src/cpp/packages/engine_control_server/include/engine_control_server/server.h`,
+        owns: 'Embedded localhost HTTP server for inspecting live orders, inventory, and books, plus gated control endpoints.',
+        excludes: 'Venue I/O',
+      },
+      {
+        name: 'export_strategy_config',
+        href: `${GH}/src/cpp/packages/live_infra/tools/export_strategy_config.cpp`,
+        owns: 'CLI utility exporting live Postgres strategy rows into backtest config.json.',
+        excludes: 'Order routing, market data',
+      },
+    ],
   },
 ];
 ---
@@ -326,6 +457,31 @@ const modules = [
       }
 
       .mod-link:hover {
+        text-decoration: underline;
+      }
+
+      tr.group-row td {
+        background: rgba(56, 189, 248, 0.06);
+        color: var(--accent);
+        font-family: var(--font-mono);
+        font-size: 0.78rem;
+        font-weight: 600;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        padding: 0.55rem 0.9rem;
+      }
+
+      tr.group-row .group-doc-link {
+        float: right;
+        font-weight: 500;
+        text-transform: none;
+        letter-spacing: 0;
+        color: var(--text-3);
+        text-decoration: none;
+      }
+
+      tr.group-row .group-doc-link:hover {
+        color: var(--accent);
         text-decoration: underline;
       }
 
@@ -624,18 +780,28 @@ const modules = [
           <table>
             <thead>
               <tr>
-                <th>Package</th>
+                <th>Module</th>
                 <th>Owns</th>
                 <th>Does not touch</th>
               </tr>
             </thead>
             <tbody>
-              {modules.map((m) => (
-                <tr>
-                  <td><a href={m.href} target="_blank" rel="noopener noreferrer" class="mod-link">{m.name} ↗</a></td>
-                  <td>{m.owns}</td>
-                  <td>{m.excludes}</td>
-                </tr>
+              {moduleGroups.map((g) => (
+                <>
+                  <tr class="group-row">
+                    <td colspan="3">
+                      {g.group}
+                      <a href={g.docsHref} class="group-doc-link">{g.docsLabel} →</a>
+                    </td>
+                  </tr>
+                  {g.items.map((m) => (
+                    <tr>
+                      <td><a href={m.href} target="_blank" rel="noopener noreferrer" class="mod-link">{m.name} ↗</a></td>
+                      <td>{m.owns}</td>
+                      <td>{m.excludes}</td>
+                    </tr>
+                  ))}
+                </>
               ))}
             </tbody>
           </table>
