@@ -166,6 +166,9 @@ keronis_link_engine(backtest_runner)
 add_executable(historical_feature_gen ${PKG}/historical_feature_gen/src/main.cpp)
 keronis_link_engine(historical_feature_gen)
 
+add_executable(create_bars ${PKG}/market_data/tools/create_bars.cpp)
+keronis_link_engine(create_bars)
+
 if(KERONIS_BUILD_TESTS)
     enable_testing()
     find_package(Catch2 3 CONFIG REQUIRED)

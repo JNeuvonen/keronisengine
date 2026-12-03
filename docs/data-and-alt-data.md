@@ -20,6 +20,24 @@ Headers: [`ohlcv_dataset.h`](https://github.com/JNeuvonen/keronisengine/blob/mai
 - **Corporate actions & RTH:** `rescale_for_split(cutoff_ms, ratio)` adjusts in-memory pre-split prices (`price / ratio`) and share volumes (`volume * ratio`). `include_outside_rth_ticks` is configured automatically by venue (Polygon equity datasets retain pre-/post-market bars; other equity venues filter outside Regular Trading Hours).
 - **Retry-safe backfill:** `init_sync_bars()` returns `BackfillOutcome { Skipped, Fetched, NoData, Failed }` so throttled or errored backfills are retried rather than marked complete.
 
+### Offline Bar Generation (`create_bars`)
+
+Source: [`create_bars.cpp`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/market_data/tools/create_bars.cpp) · [`offline_bar_generator.h`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/market_data/include/market_data/offline_bar_generator.h)
+
+Build time, dollar-volume, or tick-count OHLCV bars offline from raw Parquet trades (`<DATA_DIR_ROOT>/raw/trades/<exchange>/<market>/<symbol>/parquets/`) using the same `BarAggregator` that runs live:
+
+```bash
+DATA_DIR_ROOT=/path/to/data ./build/bin/create_bars \
+  --exchange binance --market swap \
+  --bar time:1s --bar dollar:100000 --bar tick:500 \
+  --symbols BTCUSDT,ETHUSDT \
+  --start 2026-01-01
+```
+
+- `--bar` is repeatable and accepts `time:<ms|100ms|1s|5s|1m|15m|1h|1d>`, `dollar:<amount>`, or `tick:<count>`.
+- Omit `--symbols` to process every symbol directory under `<DATA_DIR_ROOT>/raw/trades/<exchange>/<market>/`.
+- Output bars are written incrementally to `<DATA_DIR_ROOT>/derived/bars/<exchange>/<market>/<policy>/<symbol>/`.
+
 ---
 
 ## 2. Point-in-Time Alt-Data (`AltDataManager` & `SecStore`)
