@@ -144,7 +144,7 @@ Tickers get recycled after delistings, so SEC filings and XBRL facts are keyed b
 
 ### How well does this work with AI coding agents?
 
-Well by design: [`/llms.txt`](https://engine.keronis.ai/llms.txt) and [`/llms-full.txt`](https://engine.keronis.ai/llms-full.txt) expose the full architecture, invariants, and APIs in one Markdown file; out-of-tree `-DKERONIS_STRATEGY_DIRS` lets an agent iterate on strategies and `StrategyStateMachine`s without modifying core engine files; and `create_bars`, `historical_feature_gen`, and `backtest_runner` give fast, deterministic offline feedback.
+The codebase is straightforward to expand with AI coding agents—whether you're adding new strategies, `StrategyStateMachine`s, alt-data modules, or custom venue adapters. Because it's Apache-2.0 licensed and supports out-of-tree builds (`-DKERONIS_STRATEGY_DIRS`), you're free to extend or modify it privately for your own setup without ever pushing changes upstream. [`/llms.txt`](https://engine.keronis.ai/llms.txt) and [`/llms-full.txt`](https://engine.keronis.ai/llms-full.txt) let an agent load the full docs and invariants in one shot.
 
 ---
 
