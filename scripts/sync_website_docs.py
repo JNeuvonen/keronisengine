@@ -98,6 +98,9 @@ def main() -> None:
         (out_dir / out_name).write_text(frontmatter + body, encoding="utf-8")
 
     shutil.copyfile(docs_dir / "llms.txt", root / "website/public/llms.txt")
+    assets_src = docs_dir / "assets"
+    if assets_src.is_dir():
+        shutil.copytree(assets_src, root / "website/public/assets", dirs_exist_ok=True)
     print(f"Synced {len(PAGES)} docs pages + llms.txt into website/")
 
 

@@ -20,6 +20,8 @@ No API keys needed — pulls the ONNX weights and public Binance klines automati
 !!! warning "Not live alpha"
     This is not alpha that you should trade yourself—it is a retired strategy included purely as a realistic example you can get up and running quickly on historical data.
 
+![KeronisEngine backtest dashboard](/assets/dashboard.png)
+
 ## Guides & Reference
 
 ### Getting Started

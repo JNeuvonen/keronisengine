@@ -23,6 +23,8 @@ No API keys needed — pulls the ONNX weights and public Binance klines automati
 
 > **Disclaimer:** This is not alpha that you should trade yourself—it is a retired strategy included purely as a realistic example you can get up and running quickly on historical data.
 
+![KeronisEngine backtest dashboard](docs/assets/dashboard.png)
+
 ## Core Features
 
 - Able to run all of US equities raw trade and BBA feeds (plus crypto L2) on a single $100/month Hetzner box
