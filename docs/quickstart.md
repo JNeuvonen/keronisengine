@@ -9,8 +9,10 @@
   ```bash
   sudo apt-get update && sudo apt-get install -y \
     build-essential cmake git curl zip unzip tar ninja-build \
-    autoconf autoconf-archive automake libtool pkg-config bison flex python3-venv
+    autoconf autoconf-archive automake libtool pkg-config bison flex python3-venv \
+    libgl1-mesa-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev
   ```
+  *(Headless builds can omit the X11/OpenGL packages and pass `-DKERONIS_ENABLE_GUI=OFF` to CMake.)*
 - [vcpkg](https://github.com/microsoft/vcpkg) bootstrapped locally:
   ```bash
   git clone https://github.com/microsoft/vcpkg "$HOME/vcpkg"
@@ -109,7 +111,8 @@ Output includes periodic NAV/PnL lines and dumps `summary.json`, `trades.json`, 
 make cascade-backtest
 
 # Replay the retired prod ONNX weights out-of-sample from 2024 forwards on real
-# public Binance Vision 15m klines (XRPUSDT, SOLUSDT; no API key; pass --train to fit your own):
+# public Binance Vision 15m klines (XRPUSDT, SOLUSDT; no API key).
+# Opens the native ImGui/GLFW dashboard when a display is present (pass --no-gui for headless, --train to fit your own):
 PYTHON=.venv/bin/python ./examples/binance_liquidation_cascade_buyer/run.sh --binance
 ```
 

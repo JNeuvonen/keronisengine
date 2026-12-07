@@ -15,6 +15,7 @@ add_compile_options(-fno-fast-math -fno-strict-aliasing -ffp-contract=off
 
 option(KERONIS_BUILD_TESTS "Build unit tests" ON)
 option(KERONIS_DISK_LOGGING "Write engine logs to LOG_DIRECTORY" OFF)
+option(KERONIS_ENABLE_GUI "Build native ImGui/GLFW realtime dashboard" ON)
 set(KERONIS_STRATEGY_DIRS "" CACHE STRING
     "Extra directories of strategy and state-machine sources, ;-separated")
 set(ONNXRUNTIME_ROOT "" CACHE PATH
@@ -40,6 +41,12 @@ find_package(Arrow CONFIG REQUIRED)
 find_package(Parquet CONFIG REQUIRED)
 find_package(ArrowDataset CONFIG REQUIRED)
 find_package(ArrowCompute CONFIG REQUIRED)
+if(KERONIS_ENABLE_GUI)
+    find_package(OpenGL REQUIRED)
+    find_package(glfw3 CONFIG REQUIRED)
+    find_package(imgui CONFIG REQUIRED)
+    find_package(implot CONFIG REQUIRED)
+endif()
 find_path(ASIO_INCLUDE_DIR NAMES asio.hpp REQUIRED)
 find_path(CONCURRENTQUEUE_INCLUDE_DIR NAMES concurrentqueue.h
           PATH_SUFFIXES concurrentqueue concurrentqueue/moodycamel REQUIRED)
@@ -88,6 +95,11 @@ file(GLOB KERONIS_ENGINE_SOURCES CONFIGURE_DEPENDS
     ${PKG}/historical_feature_gen/src/*.cpp
     ${PKG}/historical_feature_gen/src/transformations/*.cpp
     ${PKG}/strategies/*/*.cpp)
+if(KERONIS_ENABLE_GUI)
+    file(GLOB REALTIME_DASHBOARD_SOURCES CONFIGURE_DEPENDS
+        ${PKG}/realtime_dashboard/src/*.cpp)
+    list(APPEND KERONIS_ENGINE_SOURCES ${REALTIME_DASHBOARD_SOURCES})
+endif()
 foreach(dir IN LISTS KERONIS_STRATEGY_DIRS)
     file(GLOB_RECURSE extra CONFIGURE_DEPENDS ${dir}/*.cpp)
     list(APPEND KERONIS_ENGINE_SOURCES ${extra})
@@ -106,7 +118,8 @@ target_link_libraries(engine_control_server PUBLIC nlohmann_json::nlohmann_json)
 
 add_library(keronis_engine STATIC ${KERONIS_ENGINE_SOURCES})
 target_compile_definitions(keronis_engine PUBLIC
-    ASIO_STANDALONE DISABLE_VISUALIZATION
+    ASIO_STANDALONE
+    $<$<NOT:$<BOOL:${KERONIS_ENABLE_GUI}>>:DISABLE_VISUALIZATION>
     $<$<BOOL:${KERONIS_DISK_LOGGING}>:DISK_LOGGING_ENABLED=1>)
 target_include_directories(keronis_engine PUBLIC
     ${PKG}
@@ -141,6 +154,10 @@ target_link_libraries(keronis_engine PUBLIC
     "$<LINK_LIBRARY:WHOLE_ARCHIVE,${ARROW_COMPUTE_ARCHIVE},${ARROW_DATASET_ARCHIVE},${ARROW_ACERO_ARCHIVE}>"
     arrow_static arrow_dataset_static parquet_static
     ${ONNXRUNTIME_LIBRARY}
+    $<$<BOOL:${KERONIS_ENABLE_GUI}>:glfw>
+    $<$<BOOL:${KERONIS_ENABLE_GUI}>:imgui::imgui>
+    $<$<BOOL:${KERONIS_ENABLE_GUI}>:implot::implot>
+    $<$<BOOL:${KERONIS_ENABLE_GUI}>:OpenGL::GL>
     ZLIB::ZLIB
     Threads::Threads)
 

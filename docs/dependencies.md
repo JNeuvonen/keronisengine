@@ -10,8 +10,10 @@ Tested on Ubuntu 24.04 in CI:
   ```bash
   sudo apt-get update && sudo apt-get install -y \
     build-essential cmake git curl zip unzip tar ninja-build \
-    autoconf autoconf-archive automake libtool pkg-config bison flex python3-venv
+    autoconf autoconf-archive automake libtool pkg-config bison flex python3-venv \
+    libgl1-mesa-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev
   ```
+  *(Pass `-DKERONIS_ENABLE_GUI=OFF` to CMake on headless servers to skip the native ImGui/GLFW dashboard and X11/OpenGL libraries.)*
 - **C++ libraries via [vcpkg](https://github.com/microsoft/vcpkg):** defined in [`vcpkg.json`](https://github.com/JNeuvonen/keronisengine/blob/main/vcpkg.json) (Arrow/Parquet, OpenSSL, libcurl, libpq, SQLite3, nlohmann_json, simdjson, TBB, libsecp256k1, MPFR/GMP, ZeroMQ, NATS, libsodium, Catch2).
 - **ONNX Runtime:** downloaded automatically into `third_party/onnxruntime` by `make build` via [`scripts/fetch_onnxruntime.sh`](https://github.com/JNeuvonen/keronisengine/blob/main/scripts/fetch_onnxruntime.sh).
 - **Rust >= 1.78 (`cargo` via [rustup](https://rustup.rs/)):** builds the bundled Hyperliquid EIP-712 signer shared library ([`src/rust/hyperliquid_signer`](https://github.com/JNeuvonen/keronisengine/tree/main/src/rust/hyperliquid_signer)). Ubuntu 24.04's `apt install cargo` (1.75) is too old for `Cargo.lock` v4.

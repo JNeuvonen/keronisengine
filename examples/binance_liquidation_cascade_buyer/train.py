@@ -16,6 +16,10 @@ import io
 import json
 import math
 import os
+import sys
+import threading
+import time
+import urllib.error
 import urllib.request
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
@@ -210,19 +214,43 @@ def fetch_pretrained_model() -> Path:
     return cache_file
 
 
-def download_binance_vision_month(symbol: str, year_month: str) -> List[Dict[str, float]]:
-    """Fetch free public 15m USD-M futures klines from data.binance.vision (cached)."""
+def download_binance_vision_month(
+    symbol: str,
+    year_month: str,
+    progress: Dict[str, object] | None = None,
+) -> List[Dict[str, float]]:
+    """Fetch free public 15m USD-M futures klines from data.binance.vision (cached, with retry)."""
     cache_file = _cache_dir() / f"{symbol}-15m-{year_month}.zip"
     if cache_file.is_file():
         raw_zip = cache_file.read_bytes()
+        source_label = "cached"
     else:
         url = (
             f"https://data.binance.vision/data/futures/um/monthly/klines/"
             f"{symbol}/15m/{symbol}-15m-{year_month}.zip"
         )
-        with urllib.request.urlopen(url, timeout=60) as resp:
-            raw_zip = resp.read()
+        raw_zip = b""
+        for attempt in range(4):
+            try:
+                with urllib.request.urlopen(url, timeout=60) as resp:
+                    raw_zip = resp.read()
+                break
+            except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError) as exc:
+                retryable = not isinstance(exc, urllib.error.HTTPError) or exc.code in (429, 500, 502, 503, 504)
+                if attempt == 3 or not retryable:
+                    raise
+                delay = 1.5 * (2 ** attempt)
+                print(f"  [retry {attempt + 1}/3] {symbol} {year_month} after {exc}; sleeping {delay:.1f}s...", flush=True)
+                time.sleep(delay)
         cache_file.write_bytes(raw_zip)
+        source_label = f"downloaded {len(raw_zip) // 1024} KB"
+
+    if progress is not None:
+        with progress["lock"]:
+            progress["done"] += 1
+            done = progress["done"]
+            total = progress["total"]
+        print(f"  [{done:2d}/{total}] {symbol} {year_month} ({source_label})", flush=True)
 
     bars: List[Dict[str, float]] = []
     with zipfile.ZipFile(io.BytesIO(raw_zip)) as zf:
@@ -248,9 +276,13 @@ def download_binance_vision_month(symbol: str, year_month: str) -> List[Dict[str
     return bars
 
 
-def download_symbol_months(symbol: str, months: List[str]) -> List[Dict[str, float]]:
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        chunks = list(pool.map(lambda ym: download_binance_vision_month(symbol, ym), months))
+def download_symbol_months(
+    symbol: str,
+    months: List[str],
+    progress: Dict[str, object] | None = None,
+) -> List[Dict[str, float]]:
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        chunks = list(pool.map(lambda ym: download_binance_vision_month(symbol, ym, progress), months))
     bars: List[Dict[str, float]] = []
     for chunk in chunks:
         bars.extend(chunk)
@@ -316,6 +348,7 @@ def write_backtest_config(
     model_path: Path,
     sim_start_ms: int,
     sim_end_ms: int,
+    show_gui: bool = False,
 ) -> Path:
     trade_tickers = []
     ohlcv_klines = []
@@ -443,7 +476,7 @@ def write_backtest_config(
         "latency_to_exchange": 0,
         "ack_cancels_at_exchange_removal": True,
         "use_trade_price_for_fills": False,
-        "show_realtime_dashboard": False,
+        "show_realtime_dashboard": show_gui,
         "aggregate_klines_from_trades": False,
         "generate_predictions_from_klines": True,
         "market_data_replay": {
@@ -467,7 +500,13 @@ def main() -> None:
     parser.add_argument("--test-end", default="2026-11", help="Out-of-sample test end YYYY-MM (with --binance)")
     parser.add_argument("--model", type=Path, default=None, help="Use a local .onnx model instead of pretrained/trained")
     parser.add_argument("--train", action="store_true", help="Train a fresh Ridge ONNX model instead of using the pretrained release weights")
+    gui_group = parser.add_mutually_exclusive_group()
+    gui_group.add_argument("--gui", action="store_true", help="Force native ImGui/GLFW dashboard on")
+    gui_group.add_argument("--no-gui", action="store_true", help="Run headless without the ImGui/GLFW dashboard")
     args = parser.parse_args()
+
+    has_display = sys.platform == "darwin" or bool(os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+    show_gui = True if args.gui else (False if args.no_gui else has_display)
 
     symbols = [s.strip().upper() for s in args.symbols.split(",") if s.strip()]
     out_dir = args.out_dir.resolve()
@@ -499,15 +538,25 @@ def main() -> None:
         else:
             train_months = month_range(args.train_start, args.train_end)
         test_months = month_range(args.test_start, args.test_end)
-        print(f"Fetching Binance Vision 15m klines for {','.join(symbols)} "
-              f"(warmup/train {train_months[0]}..{train_months[-1]}, OOS {args.test_start}..{args.test_end})...")
+        print(
+            f"Fetching Binance Vision 15m klines for {','.join(symbols)} "
+            f"(warmup/train {train_months[0]}..{train_months[-1]}, OOS {args.test_start}..{args.test_end}; "
+            f"cache: {_cache_dir()})...",
+            flush=True,
+        )
+        progress = {
+            "lock": threading.Lock(),
+            "done": 0,
+            "total": len(symbols) * (len(train_months) + len(test_months)),
+        }
     else:
         train_months, test_months = [], []
+        progress = None
 
     for sym_i, symbol in enumerate(symbols):
         if args.binance:
-            train_bars = download_symbol_months(symbol, train_months)
-            test_bars = download_symbol_months(symbol, test_months)
+            train_bars = download_symbol_months(symbol, train_months, progress)
+            test_bars = download_symbol_months(symbol, test_months, progress)
             bars = train_bars + test_bars
             split_idx = len(train_bars)
         else:
@@ -536,9 +585,9 @@ def main() -> None:
         sim_end_ms = s_end if sim_end_ms is None else max(sim_end_ms, s_end)
 
     if resolved_model is not None:
-        write_backtest_config(out_dir, symbol_dirs, resolved_model, sim_start_ms, sim_end_ms)
+        write_backtest_config(out_dir, symbol_dirs, resolved_model, sim_start_ms, sim_end_ms, show_gui=show_gui)
         print(f"Using ONNX model -> {resolved_model} ({resolved_model.stat().st_size} bytes)")
-        print(f"  Symbols   : {', '.join(symbols)}")
+        print(f"  Symbols   : {', '.join(symbols)} | GUI: {'on' if show_gui else 'off (no display)'}")
         return
 
     x_train = np.vstack(train_feats_all)
@@ -553,7 +602,7 @@ def main() -> None:
     test_ic = float(np.corrcoef(test_pred, y_test)[0, 1])
 
     export_linear_onnx(model_path, w, bias)
-    write_backtest_config(out_dir, symbol_dirs, model_path, sim_start_ms, sim_end_ms)
+    write_backtest_config(out_dir, symbol_dirs, model_path, sim_start_ms, sim_end_ms, show_gui=show_gui)
 
     print(f"Trained Ridge ONNX model -> {model_path} ({model_path.stat().st_size} bytes)")
     print(f"  Symbols   : {', '.join(symbols)}")

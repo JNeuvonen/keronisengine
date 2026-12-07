@@ -10,7 +10,14 @@
     "cpp-httplib",
     "curl",
     "date",
+    "glad",
+    "glfw3",
     "gmp",
+    {
+      "name": "imgui",
+      "features": ["glfw-binding", "opengl3-binding"]
+    },
+    "implot",
     "libpq",
     "mpfr",
     "nlohmann-json",

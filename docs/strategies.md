@@ -101,7 +101,8 @@ make cascade-backtest
 
 # Replay the retired prod ONNX weights (auto-downloaded + SHA-256 verified from
 # release example-models-v1, training cutoff 2024 start) out-of-sample on real
-# public Binance Vision 15m klines (XRPUSDT, SOLUSDT, 2024+ OOS; no API key):
+# public Binance Vision 15m klines (XRPUSDT, SOLUSDT, 2024+ OOS; no API key).
+# Opens the native ImGui/GLFW dashboard when a display is present (pass --no-gui for headless):
 PYTHON=.venv/bin/python ./examples/binance_liquidation_cascade_buyer/run.sh --binance
 ```
 
