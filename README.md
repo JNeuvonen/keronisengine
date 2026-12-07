@@ -10,7 +10,7 @@ Docs: **[engine.keronis.ai](https://engine.keronis.ai/)** ([Quickstart](https://
 
 ## Try It
 
-Run a retired strategy (`binance_liquidation_cascade_buyer`) that ran in production with perfect train–serve parity on 2024+ Binance data:
+Run [`binance_liquidation_cascade_buyer`](src/cpp/packages/strategies/binance_liquidation_cascade_buyer/binance_liquidation_cascade_buyer.cpp) — a retired strategy that ran in production with perfect train–serve parity — on 2024+ Binance data:
 
 ```bash
 git clone https://github.com/JNeuvonen/keronisengine && cd keronisengine
@@ -20,6 +20,8 @@ python3 -m venv .venv && .venv/bin/pip install numpy pyarrow
 ```
 
 No API keys needed — pulls the ONNX weights and public Binance klines automatically and opens the live GUI (`--no-gui` for headless). Prerequisites: [Quickstart](https://engine.keronis.ai/quickstart/).
+
+> **Disclaimer:** This is not alpha that you should trade yourself—it is a retired strategy included purely as a realistic example you can get up and running quickly on historical data.
 
 ## Core Features
 
