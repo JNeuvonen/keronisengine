@@ -10,7 +10,7 @@ For a visual breakdown of module boundaries, threading, and memory layout, see [
 
 | Page | Covers |
 |---|---|
-| [Quickstart](quickstart.md) | Native Linux CMake/vcpkg build (`make test`), unit tests, and the synthetic `sma_crossover` backtest. |
+| [Quickstart](quickstart.md) | Native Linux CMake/vcpkg build (`make test`), unit tests, the `sma_crossover` smoke test, and the end-to-end `binance_liquidation_cascade_buyer` ONNX backtest (with live ImGui/GLFW dashboard). |
 | [Dependencies](dependencies.md) | Build dependencies, runtime dependencies by mode, PostgreSQL `deploy/migrate.sh`, and optional `cpp_live_proxy`. |
 | [Comparison](comparison.md) | Architectural tradeoffs relative to NautilusTrader and HftBacktest. |
 | [FAQ](faq.md) | Direct Q&A on design choices, ONNX inference, hardware, venues, and live operations. |
@@ -21,7 +21,7 @@ For a visual breakdown of module boundaries, threading, and memory layout, see [
 |---|---|
 | [Architecture](architecture.md) | Layer separation, `live_infra` topology, standby handoff, offline Parquet pipeline, and `RingBufferBook` internals. |
 | [Core Primitives & Invariants](core-primitives.md) | Ownership, locking contracts, and sharp edges of `OhlcvDataset`, `MarketDataStreams`, `Core::Engine`, `TradeTicker`, `StateUpdater`, `PaperExchange`, and `QuoteHolds`. |
-| [Strategies](strategies.md) | Walkthroughs of `polymarket_digital`, `binance_onnx_perp`, and `cross_venue_arb`, locking rules, and out-of-tree builds (`-DKERONIS_STRATEGY_DIRS`). |
+| [Strategies](strategies.md) | Walkthroughs of `binance_liquidation_cascade_buyer`, `polymarket_digital`, `binance_onnx_perp`, and `cross_venue_arb`, locking rules, and out-of-tree builds (`-DKERONIS_STRATEGY_DIRS`). |
 | [State Machines & ONNX](state-machines.md) | Writing streaming C++ `StrategyStateMachine` classes, warmup guards, live reconnect catch-up, and `OnnxModel::predict()`. |
 | [Data, Alt-Data & Historical Modeling](data-and-alt-data.md) | `OhlcvDataset`, offline `create_bars` (time/dollar/tick), point-in-time SEC EDGAR filings & XBRL facts, stock splits, Binance funding/L-S series, `CustomSeriesModule`, and `HistoricalReader`. |
 | [Custom Venues & Feeds](custom-venues.md) | Adding CCXT/proxy adapters, `MarketDataStreams` feeds, native execution clients, and multi-outcome event markets. |
@@ -56,14 +56,14 @@ For a visual breakdown of module boundaries, threading, and memory layout, see [
 ## Included in the repository
 
 - **Platform:** Linux, C++20 (engine), Rust (Hyperliquid signer), Python 3.12 (bundled `cpp_live_proxy`).
-- **Binaries & tests:** `live_infra`, `backtest_runner`, `historical_feature_gen`, `create_bars`, `export_strategy_config`, 270+ Catch2 unit tests, 2 streaming feature templates (`windowed_taker_flow`, `spread`), flagship strategies (`polymarket_digital`, `binance_onnx_perp`, `cross_venue_arb`, `discretionary`, `sma_crossover`), and `deploy/` SQL schema & config templates.
+- **Binaries & tests:** `live_infra`, `backtest_runner`, `historical_feature_gen`, `create_bars`, `export_strategy_config`, 270+ Catch2 unit tests, 2 streaming feature templates (`windowed_taker_flow`, `spread`), reference strategies (`binance_liquidation_cascade_buyer`, `polymarket_digital`, `binance_onnx_perp`, `cross_venue_arb`, `discretionary`, `sma_crossover`), and `deploy/` SQL schema & config templates.
 - **Machine-readable docs:** [`/llms.txt`](https://engine.keronis.ai/llms.txt) and [`/llms-full.txt`](https://engine.keronis.ai/llms-full.txt).
 
 ## Dependencies
 
-- **Build (Linux):** CMake >= 3.24, C++20 compiler (GCC 13+ or Clang 17+), Ninja, [vcpkg](https://github.com/microsoft/vcpkg), Rust (`cargo` for `hyperliquid_signer`), and Python 3 + `pyarrow` for the quickstart data generator. ONNX Runtime is fetched automatically by `make build`.
+- **Build (Linux):** CMake >= 3.24, C++20 compiler (GCC 13+ or Clang 17+), Ninja, [vcpkg](https://github.com/microsoft/vcpkg), Rust >= 1.78 via `rustup` (`cargo` for `hyperliquid_signer`), and Python 3 + `numpy`/`pyarrow` for the example backtests. ONNX Runtime is fetched automatically by `make build`.
 - **Runtime — offline (`backtest_runner`, `create_bars`, `historical_feature_gen`):** local `DATA_DIR_ROOT` directory only (no database, NATS, or proxy required).
-- **Runtime — live & paper (`live_infra`, `export_strategy_config`):** PostgreSQL (`DB_CONNECTION_STR`, initialized via [`./deploy/migrate.sh`](https://github.com/JNeuvonen/keronisengine/blob/main/deploy/migrate.sh)) and local disk for `DATA_DIR_ROOT` + `TradingState` recovery. Optional: NATS (`ENABLE_NATS=0` disables it) and `cpp_live_proxy` (Python 3.12, only for CCXT exchanges or IBKR equities; Polymarket, Hyperliquid, and Aster run natively in C++).
+- **Runtime — live & paper (`live_infra`, `export_strategy_config`):** PostgreSQL (`DB_HOST`/`DB_PORT`/`DB_NAME`/`DB_USER`/`DB_PASSWORD` for `live_infra`; `DB_CONNECTION_STR` for [`./deploy/migrate.sh`](https://github.com/JNeuvonen/keronisengine/blob/main/deploy/migrate.sh) and `export_strategy_config`), local disk for `DATA_DIR_ROOT` + `TradingState` recovery, and `cpp_live_proxy` (Python 3.12, for venue symbol metadata on startup and CCXT/IBKR execution; Polymarket, Hyperliquid, and Aster order signing runs natively in C++). Optional: NATS (`ENABLE_NATS_PUBLISHER=0` disables it).
 
 ## Contact
 

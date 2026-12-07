@@ -4,6 +4,10 @@ Engineering answers on reliability, order/trade tracking, crash recovery, safety
 
 ## Motivation & Scope
 
+### What is the best way to explore this codebase and get answers?
+
+Open the repository in your favorite AI coding harness (**Claude Code**, **Codex**, **Antigravity**, **Cursor**, etc.) or point it at [`llms-full.txt`](https://engine.keronis.ai/llms-full.txt). Because the entire engine is self-contained C++20 with explicit locking invariants and clean module boundaries, a coding agent reading the source directly is the fastest and most accurate way to trace how anything works, answer venue or config questions, and scaffold out-of-tree strategies against your own alpha.
+
 ### Why open-source a production trading engine?
 
 We believe the infrastructure around executing signals is becoming practically free in the era of AI—the real value lies in finding alpha, and executing it is no longer the hard part. Open-sourcing the engine doesn't give away proprietary strategies (those stay private out-of-tree via `-DKERONIS_STRATEGY_DIRS`), while making the core infrastructure cleaner, better audited, and useful to other systematic traders and engineers.
