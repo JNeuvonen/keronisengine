@@ -108,9 +108,8 @@ Output includes periodic NAV/PnL lines and dumps `summary.json`, `trades.json`, 
 .venv/bin/pip install numpy pyarrow
 make cascade-backtest
 
-# Or train and backtest out-of-sample on real public Binance Vision 15m futures klines (no API key):
-PYTHON=.venv/bin/python ./examples/binance_liquidation_cascade_buyer/run.sh \
-  --binance --symbol BTCUSDT --train-month 2025-11 --test-month 2025-12
+# Or train on 2023 and backtest strictly out-of-sample from 2024 forwards on real public Binance Vision 15m klines (XRPUSDT, SOLUSDT; no API key):
+PYTHON=.venv/bin/python ./examples/binance_liquidation_cascade_buyer/run.sh --binance
 ```
 
 !!! warning "Educational reference only"

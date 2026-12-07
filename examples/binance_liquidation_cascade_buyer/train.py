@@ -4,7 +4,7 @@
 Uses only Python stdlib + numpy + pyarrow (no PyTorch / scikit-learn / onnx pip
 package required). Supports both an instant offline synthetic liquidation-cascade
 dataset (default) and real public Binance Vision 15m USD-M futures klines
-(--binance, no API key required).
+(--binance, no API key required) across multiple symbols and date ranges.
 """
 
 from __future__ import annotations
@@ -14,9 +14,10 @@ import csv
 import io
 import json
 import math
-import struct
+import os
 import urllib.request
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, Tuple
@@ -113,11 +114,25 @@ def export_linear_onnx(path: Path, weights: np.ndarray, bias: float) -> None:
 # Data loading / generation
 # ---------------------------------------------------------------------------
 
-def generate_synthetic_bars(num_bars: int = 1920) -> List[Dict[str, float]]:
+def month_range(start_ym: str, end_ym: str) -> List[str]:
+    sy, sm = map(int, start_ym.split("-"))
+    ey, em = map(int, end_ym.split("-"))
+    months: List[str] = []
+    y, m = sy, sm
+    while (y, m) <= (ey, em):
+        months.append(f"{y:04d}-{m:02d}")
+        m += 1
+        if m > 12:
+            m = 1
+            y += 1
+    return months
+
+
+def generate_synthetic_bars(symbol: str, num_bars: int = 1920, seed: int = 42) -> List[Dict[str, float]]:
     """Generate 20 days of synthetic 15m bars with periodic liquidation cascades."""
-    rng = np.random.default_rng(42)
+    rng = np.random.default_rng(seed)
     start_ms = 1767225600000  # 2026-01-01T00:00:00Z
-    price = 95000.0
+    price = 150.0 if symbol.startswith("SOL") else 2.20
     rebound_queue = [0.0] * (num_bars + 16)
     bars: List[Dict[str, float]] = []
 
@@ -130,19 +145,18 @@ def generate_synthetic_bars(num_bars: int = 1920) -> List[Dict[str, float]]:
         if i >= 20 and i % 48 == 0:
             drop = -float(rng.uniform(0.03, 0.05))
             ret += drop
-            # Rebound over the next 4 bars (plus mild recovery over 40 bars to keep price stationary)
             fast_rebound = -drop * float(rng.uniform(0.55, 0.75))
             for k in range(1, 5):
                 rebound_queue[i + k] += fast_rebound / 4.0
         else:
-            ret += 0.00035  # gentle drift to keep synthetic series roughly stationary
+            ret += 0.00035
 
         o = price
-        c = round(o * math.exp(ret), 2)
+        c = round(o * math.exp(ret), 4)
         wick = abs(c - o) * 0.35 + o * 0.001
-        hi = round(max(o, c) + wick, 2)
-        lo = round(min(o, c) - wick, 2)
-        vol = round(120.0 * (1.0 + 10.0 * abs(ret)), 3)
+        hi = round(max(o, c) + wick, 4)
+        lo = round(min(o, c) - wick, 4)
+        vol = round(5000.0 * (1.0 + 10.0 * abs(ret)), 2)
         qvol = round(vol * c, 2)
         bars.append({
             "kline_open_time_ms": t_open,
@@ -154,22 +168,33 @@ def generate_synthetic_bars(num_bars: int = 1920) -> List[Dict[str, float]]:
             "volume": vol,
             "quote_asset_volume": qvol,
             "number_of_trades": int(1500 + 20000 * abs(ret)),
-            "taker_buy_base_volume": round(vol * 0.48, 3),
+            "taker_buy_base_volume": round(vol * 0.48, 2),
             "taker_buy_quote_volume": round(qvol * 0.48, 2),
         })
         price = c
     return bars
 
 
+def _cache_dir() -> Path:
+    base = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache"))
+    d = base / "keronis_binance_vision"
+    d.mkdir(parents=True, exist_ok=True)
+    return d
+
+
 def download_binance_vision_month(symbol: str, year_month: str) -> List[Dict[str, float]]:
-    """Fetch free public 15m USD-M futures klines from data.binance.vision."""
-    url = (
-        f"https://data.binance.vision/data/futures/um/monthly/klines/"
-        f"{symbol}/15m/{symbol}-15m-{year_month}.zip"
-    )
-    print(f"Downloading {url} ...")
-    with urllib.request.urlopen(url, timeout=60) as resp:
-        raw_zip = resp.read()
+    """Fetch free public 15m USD-M futures klines from data.binance.vision (cached)."""
+    cache_file = _cache_dir() / f"{symbol}-15m-{year_month}.zip"
+    if cache_file.is_file():
+        raw_zip = cache_file.read_bytes()
+    else:
+        url = (
+            f"https://data.binance.vision/data/futures/um/monthly/klines/"
+            f"{symbol}/15m/{symbol}-15m-{year_month}.zip"
+        )
+        with urllib.request.urlopen(url, timeout=60) as resp:
+            raw_zip = resp.read()
+        cache_file.write_bytes(raw_zip)
 
     bars: List[Dict[str, float]] = []
     with zipfile.ZipFile(io.BytesIO(raw_zip)) as zf:
@@ -192,6 +217,16 @@ def download_binance_vision_month(symbol: str, year_month: str) -> List[Dict[str
                     "taker_buy_base_volume": float(row[9]),
                     "taker_buy_quote_volume": float(row[10]),
                 })
+    return bars
+
+
+def download_symbol_months(symbol: str, months: List[str]) -> List[Dict[str, float]]:
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        chunks = list(pool.map(lambda ym: download_binance_vision_month(symbol, ym), months))
+    bars: List[Dict[str, float]] = []
+    for chunk in chunks:
+        bars.extend(chunk)
+    bars.sort(key=lambda b: b["kline_open_time_ms"])
     return bars
 
 
@@ -249,13 +284,43 @@ def fit_ridge(x: np.ndarray, y: np.ndarray, alpha: float = RIDGE_ALPHA) -> Tuple
 
 def write_backtest_config(
     out_dir: Path,
-    bar_dir: Path,
+    symbol_dirs: List[Tuple[str, Path]],
     model_path: Path,
-    symbol: str,
     sim_start_ms: int,
     sim_end_ms: int,
 ) -> Path:
-    base_asset = symbol[:-4] if symbol.endswith("USDT") else symbol
+    trade_tickers = []
+    ohlcv_klines = []
+    for idx, (symbol, bar_dir) in enumerate(symbol_dirs, start=1):
+        base_asset = symbol[:-4] if symbol.endswith("USDT") else symbol
+        trade_tickers.append({
+            "id": idx,
+            "symbol": symbol,
+            "base_asset": base_asset,
+            "quote_asset": "USDT",
+            "is_active": True,
+            "is_closed": False,
+            "is_accepting_orders": True,
+            "is_order_book_enabled": False,
+            "is_neg_risk": False,
+            "num_outcomes": 0,
+            "order_min_size": 0.0,
+            "order_price_min_tick_size": 0.0,
+            "accepting_orders_timestamp_ms": 0,
+            "event_start_time_ms": 0,
+            "event_end_time_ms": 0,
+            "condition_id": "",
+            "slug": "",
+            "outcome_names": [],
+            "clob_token_ids": [],
+        })
+        ohlcv_klines.append({
+            "path": str(bar_dir),
+            "symbol": symbol,
+            "exchange_name": "binance",
+            "market_type": "swap",
+        })
+
     config = {
         "strategies": [
             {
@@ -272,29 +337,7 @@ def write_backtest_config(
                         "market_type": "swap",
                     }
                 ],
-                "trade_tickers": [
-                    {
-                        "id": 1,
-                        "symbol": symbol,
-                        "base_asset": base_asset,
-                        "quote_asset": "USDT",
-                        "is_active": True,
-                        "is_closed": False,
-                        "is_accepting_orders": True,
-                        "is_order_book_enabled": False,
-                        "is_neg_risk": False,
-                        "num_outcomes": 0,
-                        "order_min_size": 0.0,
-                        "order_price_min_tick_size": 0.0,
-                        "accepting_orders_timestamp_ms": 0,
-                        "event_start_time_ms": 0,
-                        "event_end_time_ms": 0,
-                        "condition_id": "",
-                        "slug": "",
-                        "outcome_names": [],
-                        "clob_token_ids": [],
-                    }
-                ],
+                "trade_tickers": trade_tickers,
                 "models": [
                     {
                         "name": "CASCADE_BUYER",
@@ -325,14 +368,7 @@ def write_backtest_config(
         ],
         "discretionary_accounts": [],
         "market_data": {
-            "ohlcv_klines": [
-                {
-                    "path": str(bar_dir),
-                    "symbol": symbol,
-                    "exchange_name": "binance",
-                    "market_type": "swap",
-                }
-            ],
+            "ohlcv_klines": ohlcv_klines,
             "trades": [],
             "aggr_trades": [],
             "order_book_snapshots": [],
@@ -396,46 +432,79 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out_dir", type=Path, help="Working directory for model, Parquet bars, and config.json")
     parser.add_argument("--binance", action="store_true", help="Download real public Binance Vision 15m futures klines")
-    parser.add_argument("--symbol", default="BTCUSDT", help="Binance USD-M symbol (default: BTCUSDT)")
-    parser.add_argument("--train-month", default="2025-11", help="Training month YYYY-MM (with --binance)")
-    parser.add_argument("--test-month", default="2025-12", help="Out-of-sample test month YYYY-MM (with --binance)")
+    parser.add_argument("--symbols", default="XRPUSDT,SOLUSDT", help="Comma-separated Binance USD-M symbols (default: XRPUSDT,SOLUSDT)")
+    parser.add_argument("--train-start", default="2023-01", help="Training start YYYY-MM (with --binance)")
+    parser.add_argument("--train-end", default="2023-12", help="Training end YYYY-MM (with --binance)")
+    parser.add_argument("--test-start", default="2024-01", help="Out-of-sample test start YYYY-MM (with --binance)")
+    parser.add_argument("--test-end", default="2026-11", help="Out-of-sample test end YYYY-MM (with --binance)")
     args = parser.parse_args()
 
+    symbols = [s.strip().upper() for s in args.symbols.split(",") if s.strip()]
     out_dir = args.out_dir.resolve()
-    bar_dir = out_dir / f"derived/bars/binance/swap/time/{INTERVAL_MS}_ms/{args.symbol}"
     model_path = out_dir / "model.onnx"
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    train_feats_all, train_targets_all = [], []
+    test_feats_all, test_targets_all = [], []
+    symbol_dirs: List[Tuple[str, Path]] = []
+    sim_start_ms = None
+    sim_end_ms = None
+
+    train_months = month_range(args.train_start, args.train_end) if args.binance else []
+    test_months = month_range(args.test_start, args.test_end) if args.binance else []
     if args.binance:
-        train_bars = download_binance_vision_month(args.symbol, args.train_month)
-        test_bars = download_binance_vision_month(args.symbol, args.test_month)
-        bars = train_bars + test_bars
-        split_idx = len(train_bars)
-    else:
-        bars = generate_synthetic_bars(num_bars=1920)
-        split_idx = 1056  # First 11 days train (including 672-bar warmup), last 9 days OOS
+        print(f"Fetching Binance Vision 15m klines for {','.join(symbols)} "
+              f"(train {args.train_start}..{args.train_end}, OOS {args.test_start}..{args.test_end})...")
 
-    closes = np.array([b["close_price"] for b in bars], dtype=np.float64)
-    idx, feats, target = build_features_and_targets(closes)
+    for sym_i, symbol in enumerate(symbols):
+        if args.binance:
+            train_bars = download_symbol_months(symbol, train_months)
+            test_bars = download_symbol_months(symbol, test_months)
+            bars = train_bars + test_bars
+            split_idx = len(train_bars)
+        else:
+            bars = generate_synthetic_bars(symbol, num_bars=1920, seed=42 + sym_i)
+            split_idx = 1056
 
-    train_mask = idx < (split_idx - HORIZON_BARS)
-    test_mask = idx >= split_idx
-    w, bias = fit_ridge(feats[train_mask], target[train_mask])
+        closes = np.array([b["close_price"] for b in bars], dtype=np.float64)
+        idx, feats, target = build_features_and_targets(closes)
 
-    train_pred = feats[train_mask] @ w + bias
-    test_pred = feats[test_mask] @ w + bias
-    train_ic = float(np.corrcoef(train_pred, target[train_mask])[0, 1])
-    test_ic = float(np.corrcoef(test_pred, target[test_mask])[0, 1])
+        train_mask = idx < (split_idx - HORIZON_BARS)
+        test_mask = idx >= split_idx
+        train_feats_all.append(feats[train_mask])
+        train_targets_all.append(target[train_mask])
+        test_feats_all.append(feats[test_mask])
+        test_targets_all.append(target[test_mask])
+
+        # Write only the 700 warmup bars before split_idx + the OOS test bars to keep Parquet fast
+        write_from = max(0, split_idx - 720)
+        bar_dir = out_dir / f"derived/bars/binance/swap/time/{INTERVAL_MS}_ms/{symbol}"
+        write_parquet_bars(bar_dir, bars[write_from:])
+        symbol_dirs.append((symbol, bar_dir))
+
+        s_start = int(bars[split_idx]["kline_open_time_ms"])
+        s_end = int(bars[-1]["kline_close_time_ms"]) + 1
+        sim_start_ms = s_start if sim_start_ms is None else min(sim_start_ms, s_start)
+        sim_end_ms = s_end if sim_end_ms is None else max(sim_end_ms, s_end)
+
+    x_train = np.vstack(train_feats_all)
+    y_train = np.concatenate(train_targets_all)
+    x_test = np.vstack(test_feats_all)
+    y_test = np.concatenate(test_targets_all)
+
+    w, bias = fit_ridge(x_train, y_train)
+    train_pred = x_train @ w + bias
+    test_pred = x_test @ w + bias
+    train_ic = float(np.corrcoef(train_pred, y_train)[0, 1])
+    test_ic = float(np.corrcoef(test_pred, y_test)[0, 1])
 
     export_linear_onnx(model_path, w, bias)
-    write_parquet_bars(bar_dir, bars)
-
-    sim_start_ms = int(bars[split_idx]["kline_open_time_ms"])
-    sim_end_ms = int(bars[-1]["kline_close_time_ms"]) + 1
-    write_backtest_config(out_dir, bar_dir, model_path, args.symbol, sim_start_ms, sim_end_ms)
+    write_backtest_config(out_dir, symbol_dirs, model_path, sim_start_ms, sim_end_ms)
 
     print(f"Trained Ridge ONNX model -> {model_path} ({model_path.stat().st_size} bytes)")
-    print(f"  Train bars: {int(train_mask.sum())} (IC={train_ic:+.4f}) | OOS bars: {int(test_mask.sum())} (IC={test_ic:+.4f})")
+    print(f"  Symbols   : {', '.join(symbols)}")
+    print(f"  Train rows: {len(y_train)} (IC={train_ic:+.4f}) | OOS rows: {len(y_test)} (IC={test_ic:+.4f})")
+    print(f"  OOS preds : min={test_pred.min():.5f}, p99={np.percentile(test_pred, 99):.5f}, max={test_pred.max():.5f}, >1.002={(test_pred > 1.002).sum()}")
     print("  Weights   :", ", ".join(f"log_rocp_{p}={val:+.4f}" for p, val in zip(LOOKBACKS, w)), f"bias={bias:.6f}")
 
 
