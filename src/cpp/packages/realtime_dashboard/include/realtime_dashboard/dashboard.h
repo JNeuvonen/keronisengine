@@ -210,7 +210,7 @@ class Dashboard {
     bool show_buy_and_hold = true;
     bool show_rebates_curve = true;
     bool show_drawdown = false;
-    bool render_chart = false;
+    bool render_chart = true;
 
     // Profit metrics
     double total_profit = 0.0;
