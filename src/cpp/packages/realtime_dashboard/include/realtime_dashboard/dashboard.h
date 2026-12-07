@@ -211,6 +211,7 @@ class Dashboard {
     bool show_rebates_curve = true;
     bool show_drawdown = false;
     bool render_chart = true;
+    bool auto_fit_x = true;
 
     // Profit metrics
     double total_profit = 0.0;

@@ -35,7 +35,15 @@ void Dashboard::render_equity_curve() {
     ImGui::Checkbox("Show Buy & Hold", &show_buy_and_hold);
     ImGui::SameLine();
     ImGui::Checkbox("Show Drawdown", &show_drawdown);
+    ImGui::SameLine();
+    ImGui::Checkbox("Auto-Fit X", &auto_fit_x);
     ImGui::Separator();
+
+    if (timestamps.empty() || snapshots.empty() || nav_values.empty()) {
+        ImGui::TextUnformatted("Waiting for equity data...");
+        end_pane();
+        return;
+    }
 
     if (ImPlot::BeginPlot("Returns Comparison", ImVec2(-1, 400))) {
         ImPlot::SetupAxis(ImAxis_X1, "Date");
@@ -101,7 +109,16 @@ void Dashboard::render_equity_curve() {
                 min_return,
                 *std::min_element(bh_returns.begin(), bh_returns.end()));
         }
-        double return_padding = (max_return - min_return) * 0.05;
+        double span = std::max(max_return - min_return, 1.0);
+        double return_padding = span * 0.05;
+
+        constexpr double kOneYearSeconds = 365.0 * 86400.0;
+        const double x_min = plot_times.front();
+        const double x_max =
+            std::max(plot_times.back(), x_min + kOneYearSeconds);
+        ImPlot::SetupAxisLimits(
+            ImAxis_X1, x_min, x_max,
+            auto_fit_x ? ImGuiCond_Always : ImGuiCond_Once);
 
         ImPlot::SetupAxisLimits(ImAxis_Y1, min_return - return_padding,
                                 max_return + return_padding, ImGuiCond_Always);
