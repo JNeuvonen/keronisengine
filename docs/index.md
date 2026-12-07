@@ -4,6 +4,19 @@ KeronisEngine is an open-source C++20 systematic trading stack for US equities, 
 
 For a visual breakdown of module boundaries, threading, and memory layout, see [Architecture](architecture.md).
 
+## Try It
+
+Replay the retired production ONNX strategy (`binance_liquidation_cascade_buyer`) on real public Binance Vision 15m klines (`XRPUSDT`, `SOLUSDT`, 2024+ OOS — no API key needed):
+
+```bash
+git clone https://github.com/JNeuvonen/keronisengine && cd keronisengine
+export VCPKG_ROOT=/path/to/vcpkg && make build
+python3 -m venv .venv && .venv/bin/pip install numpy pyarrow
+./examples/binance_liquidation_cascade_buyer/run.sh --binance
+```
+
+This auto-downloads and SHA-256-verifies the pretrained ONNX weights, fetches public Binance Vision klines, runs the C++20 backtest, and opens the live ImGui/GLFW equity dashboard (pass `--no-gui` on headless servers, or `make backtest` for an instant offline synthetic run). Full Linux prerequisites: [Quickstart](quickstart.md).
+
 ## Guides & Reference
 
 ### Getting Started

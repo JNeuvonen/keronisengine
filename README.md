@@ -8,6 +8,19 @@ KeronisEngine is an open-source C++20 systematic trading stack for US equities, 
 
 Docs: **[engine.keronis.ai](https://engine.keronis.ai/)** ([Quickstart](https://engine.keronis.ai/quickstart/) · [Architecture](https://engine.keronis.ai/architecture/) · [llms.txt](https://engine.keronis.ai/llms.txt))
 
+## Try It
+
+Replay the retired production ONNX strategy (`binance_liquidation_cascade_buyer`) on real public Binance Vision 15m klines (`XRPUSDT`, `SOLUSDT`, 2024+ OOS — no API key needed):
+
+```bash
+git clone https://github.com/JNeuvonen/keronisengine && cd keronisengine
+export VCPKG_ROOT=/path/to/vcpkg && make build
+python3 -m venv .venv && .venv/bin/pip install numpy pyarrow
+./examples/binance_liquidation_cascade_buyer/run.sh --binance
+```
+
+This auto-downloads and SHA-256-verifies the pretrained ONNX weights, fetches public Binance Vision klines, runs the C++20 backtest, and opens the live ImGui/GLFW equity dashboard (pass `--no-gui` on headless servers, or `make backtest` for an instant offline synthetic run). Full Linux prerequisites: [Quickstart](https://engine.keronis.ai/quickstart/).
+
 ## Core Features
 
 - Able to run all of US equities raw trade and BBA feeds (plus crypto L2) on a single $100/month Hetzner box
@@ -71,19 +84,9 @@ Full documentation lives at **[engine.keronis.ai](https://engine.keronis.ai/)**:
 
 ```bash
 export VCPKG_ROOT=/path/to/vcpkg
-make build
-make test
-```
-
-Run the example ONNX backtest (`binance_liquidation_cascade_buyer`, a retired early production strategy):
-
-```bash
-python3 -m venv .venv && .venv/bin/pip install numpy pyarrow
-make backtest           # Offline synthetic cascade backtest with trained ONNX model
-
-# Or replay the retired prod ONNX weights (auto-downloaded + SHA-256 verified)
-# on real public Binance Vision 15m klines (XRPUSDT, SOLUSDT, 2024+ OOS; no API key):
-./examples/binance_liquidation_cascade_buyer/run.sh --binance
+make build     # Compile all C++/Rust binaries (pass -DKERONIS_ENABLE_GUI=OFF for headless)
+make test      # Run 274 offline Catch2 unit tests
+make backtest  # Offline synthetic cascade-buyer ONNX backtest
 ```
 
 ## Dependencies
