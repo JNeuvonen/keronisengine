@@ -171,23 +171,53 @@ MarketData::NormalizedParsedTrade::from_arrow_table(
     int64_t num_rows = table->num_rows();
     trades.reserve(num_rows);
 
-    // Handle float64 arrays instead of decimal
-    auto price_arr = std::static_pointer_cast<arrow::DoubleArray>(
-        table->GetColumnByName("price")->chunk(0));
-    auto qty_arr = std::static_pointer_cast<arrow::DoubleArray>(
-        table->GetColumnByName("qty")->chunk(0));
+    auto require_col = [&](const char* name) {
+        auto col = table->GetColumnByName(name);
+        if (!col || col->num_chunks() == 0) {
+            throw std::runtime_error(
+                std::string("normalized_trade Parquet missing required column: ") +
+                name);
+        }
+        return col->chunk(0);
+    };
 
-    auto ts_arr = std::static_pointer_cast<arrow::Int64Array>(
-        table->GetColumnByName("timestamp")->chunk(0));
+    auto price_arr =
+        std::dynamic_pointer_cast<arrow::DoubleArray>(require_col("price"));
+    auto qty_arr =
+        std::dynamic_pointer_cast<arrow::DoubleArray>(require_col("qty"));
+    auto ts_arr =
+        std::dynamic_pointer_cast<arrow::Int64Array>(require_col("timestamp"));
+    if (!price_arr || !qty_arr || !ts_arr) {
+        throw std::runtime_error(
+            "normalized_trade Parquet expects float64 price/qty and int64 timestamp");
+    }
+
     auto maker_col = table->GetColumnByName("is_buyer_maker");
     const uint8_t* maker_bits = nullptr;
-    if (maker_col) {
-        auto maker_arr = std::static_pointer_cast<arrow::BooleanArray>(
-            maker_col->chunk(0));
-        maker_bits = maker_arr->values()->data();
+    if (maker_col && maker_col->num_chunks() > 0) {
+        auto maker_arr =
+            std::dynamic_pointer_cast<arrow::BooleanArray>(maker_col->chunk(0));
+        if (maker_arr) {
+            maker_bits = maker_arr->values()->data();
+        }
     }
-    auto trade_id_arr = std::static_pointer_cast<arrow::LargeStringArray>(
-        table->GetColumnByName("id")->chunk(0));
+
+    std::shared_ptr<arrow::LargeStringArray> large_id_arr;
+    std::shared_ptr<arrow::StringArray> str_id_arr;
+    if (auto id_col = table->GetColumnByName("id");
+        id_col && id_col->num_chunks() > 0) {
+        auto chunk = id_col->chunk(0);
+        if (chunk->type_id() == arrow::Type::LARGE_STRING) {
+            large_id_arr =
+                std::static_pointer_cast<arrow::LargeStringArray>(chunk);
+        } else if (chunk->type_id() == arrow::Type::STRING) {
+            str_id_arr = std::static_pointer_cast<arrow::StringArray>(chunk);
+        } else {
+            throw std::runtime_error(
+                "normalized_trade Parquet column 'id' must be string or large_string, got " +
+                chunk->type()->ToString());
+        }
+    }
 
     // Raw data access for float64
     const double* price_vals = price_arr->raw_values();
@@ -207,11 +237,19 @@ MarketData::NormalizedParsedTrade::from_arrow_table(
         // Missing column: side is unknown, so taker-buy volume stays zero.
         trade.is_buyer_maker =
             maker_bits ? arrow::bit_util::GetBit(maker_bits, i) : true;
+        if (large_id_arr) {
 #if ARROW_VERSION_MAJOR >= 14
-        trade.trade_id = std::string(trade_id_arr->GetView(i));
+            trade.trade_id = std::string(large_id_arr->GetView(i));
 #else
-        trade.trade_id = trade_id_arr->GetString(i);
+            trade.trade_id = large_id_arr->GetString(i);
 #endif
+        } else if (str_id_arr) {
+#if ARROW_VERSION_MAJOR >= 14
+            trade.trade_id = std::string(str_id_arr->GetView(i));
+#else
+            trade.trade_id = str_id_arr->GetString(i);
+#endif
+        }
         trades.push_back(trade);
     }
 

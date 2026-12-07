@@ -15,7 +15,7 @@ root="$(cd "$SCRIPT_DIR/.." && pwd)/third_party"
 mkdir -p "$root"
 if [[ ! -d "$root/$asset" ]]; then
     gh_url="https://github.com/microsoft/onnxruntime/releases/download/v${version}/${asset}.tgz"
-    if curl -fsSL "$gh_url" | tar -xz -C "$root" 2>/dev/null; then
+    if curl -fsSL "$gh_url" 2>/dev/null | tar -xz -C "$root" 2>/dev/null; then
         :
     else
         rm -rf "$root/$asset"

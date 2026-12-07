@@ -1278,6 +1278,9 @@ void Live::StateUpdater::init_strategies() {
         } catch (const std::exception &e) {
             // Left unfed so the row sync retries it; its restored trades are
             // held meanwhile.
+            std::cerr << "[live_infra] ERROR strategy " << strategy.id << " ("
+                      << strategy.strategy_name
+                      << ") not loaded: " << e.what() << std::endl;
             Core::Engine::getInstance().create_system_log(
                 "", Core::LOG_LEVEL_ERROR,
                 std::string("strategy not loaded: ") + e.what(),

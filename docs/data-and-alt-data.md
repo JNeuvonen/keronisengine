@@ -37,6 +37,12 @@ DATA_DIR_ROOT=/path/to/data ./build/bin/create_bars \
 - `--bar` is repeatable and accepts `time:<ms|100ms|1s|5s|1m|15m|1h|1d>`, `dollar:<amount>`, or `tick:<count>`.
 - Omit `--symbols` to process every symbol directory under `<DATA_DIR_ROOT>/raw/trades/<exchange>/<market>/`.
 - Output bars are written incrementally to `<DATA_DIR_ROOT>/derived/bars/<exchange>/<market>/<policy>/<symbol>/`.
+- **Input Parquet schema** (for raw trades under `raw/trades/<exchange>/<market>/<symbol>/parquets/year=YYYY/month=MM/*.parquet`):
+  - `price`: `float64` (required)
+  - `qty`: `float64` (required)
+  - `timestamp`: `int64` UTC epoch milliseconds (required)
+  - `is_buyer_maker`: `bool` (optional; defaults to `true` when absent)
+  - `id`: `string` or `large_string` (optional)
 
 ---
 

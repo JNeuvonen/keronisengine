@@ -1,8 +1,9 @@
--- Seeds a paper account and the built-in `test_quoter` strategy on BTCUSDT
--- so `live_infra` can start against a fresh Postgres instance.
+-- Seeds a paper-only account (id 9001, distinct from live accounts in
+-- deploy/accounts.example.json) and the built-in `test_quoter` strategy on
+-- Hyperliquid BTCUSDC so `live_infra` can start against a fresh Postgres instance.
 
 INSERT INTO account (account_id, name, exchange_name, market_type, account_type, nav, starting_balance)
-VALUES (1, 'paper-default', 'hyperliquid', 'swap', 'paper', 10000.0, 10000.00)
+VALUES (9001, 'paper-default', 'hyperliquid', 'swap', 'paper', 10000.0, 10000.00)
 ON CONFLICT (account_id) DO NOTHING;
 
 INSERT INTO strategy (
@@ -59,7 +60,7 @@ VALUES (
     600,
     '2.0',
     '3.0',
-    '[{"account_id": 1, "exchange_name": "hyperliquid", "market_type": "swap"}]'::jsonb
+    '[{"account_id": 9001, "exchange_name": "hyperliquid", "market_type": "swap"}]'::jsonb
 )
 ON CONFLICT (id) DO NOTHING;
 
@@ -74,9 +75,9 @@ INSERT INTO trade_ticker (
 VALUES (
     1,
     1,
-    'BTCUSDT',
+    'BTCUSDC',
     'BTC',
-    'USDT',
+    'USDC',
     TRUE
 )
 ON CONFLICT (id) DO NOTHING;

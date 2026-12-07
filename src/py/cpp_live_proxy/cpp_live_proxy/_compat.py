@@ -48,13 +48,15 @@ def resolve_optional_gcp_secret(secret_ref: str) -> str:
 
 class GateioUtils:
     @staticmethod
-    def get_cross_margin_usdt_pairs(api_key: str = "", api_secret: str = ""):
+    def get_cross_margin_usdt_pairs(
+        api_key: str = "", api_secret: str = "", use_gateio_format: bool = False
+    ):
         import ccxt
 
         ex = ccxt.gateio({"apiKey": api_key, "secret": api_secret})
         markets = ex.load_markets()
         return [
-            m["id"].replace("_", "")
+            m["id"] if use_gateio_format else m["id"].replace("_", "")
             for m in markets.values()
             if m.get("spot") and m.get("quote") == "USDT" and m.get("margin")
         ]

@@ -236,7 +236,17 @@ async def get_symbols(exchange_name: str, market_type: str):
         if BACKEND is not None and exchange_name not in ("polymarket", "aster"):
             return {"data": await BACKEND.get_symbols(exchange_name, market_type)}
 
-        if exchange_name == "gateio" and market_type == "spot":
+        if exchange_name == "aster":
+            import httpx
+            async with httpx.AsyncClient(timeout=15) as client:
+                r = await client.get(f"{ASTER_URL}/fapi/v3/exchangeInfo")
+                data = r.json()
+            symbols = [
+                s["symbol"]
+                for s in data.get("symbols", [])
+                if s.get("status") == "TRADING"
+            ]
+        elif exchange_name == "gateio" and market_type == "spot":
             symbols = GateioUtils.get_cross_margin_usdt_pairs(
                 use_gateio_format=False
             )
@@ -269,7 +279,17 @@ async def get_active_symbols(exchange_name: str, market_type: str):
             return {"data": await BACKEND.get_active_symbols(
                 exchange_name, market_type)}
 
-        if exchange_name == "gateio" and market_type == "spot":
+        if exchange_name == "aster":
+            import httpx
+            async with httpx.AsyncClient(timeout=15) as client:
+                r = await client.get(f"{ASTER_URL}/fapi/v3/exchangeInfo")
+                data = r.json()
+            symbols = [
+                s["symbol"]
+                for s in data.get("symbols", [])
+                if s.get("status") == "TRADING"
+            ]
+        elif exchange_name == "gateio" and market_type == "spot":
             symbols = GateioUtils.get_cross_margin_usdt_pairs(
                 use_gateio_format=False
             )

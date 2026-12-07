@@ -7,7 +7,13 @@ Strategies are plain C++ functions registered by name with `KERONIS_REGISTER_STR
 
 ## Building external strategies
 
-Pass `-DKERONIS_STRATEGY_DIRS` (semicolon-separated) to CMake:
+Pass `-DKERONIS_STRATEGY_DIRS` (semicolon-separated) to `make build` or CMake:
+
+```bash
+make build KERONIS_STRATEGY_DIRS="/path/to/my_strategies;/path/to/my_state_machines"
+```
+
+Or via CMake directly:
 
 ```bash
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
@@ -18,6 +24,59 @@ cmake --build build -j"$(nproc)"
 ```
 
 All `.cpp` files in those directories are compiled into `keronis_engine` and linked with `WHOLE_ARCHIVE` into `backtest_runner`, `live_infra`, and `historical_feature_gen` so static registration macros are never stripped.
+
+### Minimal out-of-tree strategy template
+
+Save as `/path/to/my_strategies/my_strategy.cpp` and build with `KERONIS_STRATEGY_DIRS=/path/to/my_strategies`:
+
+```cpp
+#include <mutex>
+#include <optional>
+#include <vector>
+
+#include "market_data/bar_close_policy.h"
+#include "market_making/strategy_helpers.h"
+#include "market_making/strategy_registry.h"
+
+namespace {
+
+std::vector<Core::StrategyDecision> on_market_event(
+    Core::Engine& engine, Core::Strategy& strategy,
+    std::optional<Core::MarketEvent>) {
+    std::vector<Core::StrategyDecision> decisions;
+    for (auto& [symbol, ticker_ptr] : strategy.trade_tickers) {
+        std::lock_guard<std::mutex> lock(ticker_ptr->trading_mutex);
+        if (ticker_ptr->exchange_and_markets.empty()) continue;
+
+        const auto& em = ticker_ptr->exchange_and_markets.front();
+        const auto price = engine.get_price(symbol, em.exchange_name, em.market_type);
+        if (!price.has_value() || *price <= 0.0) continue;
+
+        if (!ticker_ptr->get_orders(false).empty()) continue;
+        const auto trades = ticker_ptr->get_trades(false);
+
+        Core::StrategyDecision decision;
+        decision.symbol = symbol;
+        if (trades.empty()) {
+            Core::StrategyHelpers::submit_market_order(
+                engine, strategy, *ticker_ptr, Core::OrderSide::BUY, *price,
+                mpfr::mpreal(0.01), decision);
+        }
+        if (!decision.orders.empty()) decisions.push_back(std::move(decision));
+    }
+    return decisions;
+}
+
+void bind_my_strategy(Core::Strategy& strategy) {
+    strategy.strategy_callback = on_market_event;
+    strategy.compute_predictions_callback = [](Core::Engine&, Core::Strategy&) {};
+    strategy.required_bar_types = {MarketData::BarClosePolicy::time_bars(60'000)};
+}
+
+}  // namespace
+
+KERONIS_REGISTER_STRATEGY("my_strategy", bind_my_strategy);
+```
 
 ---
 

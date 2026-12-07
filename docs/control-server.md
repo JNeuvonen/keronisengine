@@ -11,46 +11,46 @@ Source: [`src/cpp/packages/engine_control_server/src/server.cpp`](https://github
 
 ### Engine & market state
 
-| Endpoint | Handler |
-|---|---|
-| `/control/health` | Uptime, readiness, and mutation-gate status |
-| `/control/engine/strategies` | Loaded strategies, pause state, and quote-pull status |
-| `/control/engine/strategy-telemetry` | Per-strategy telemetry and order-rate counters |
-| `/control/engine/orders` | Active orders |
-| `/control/engine/orders/unacked` | Orders awaiting venue ack |
-| `/control/engine/orders/failed-cancels` | Failed cancel requests |
-| `/control/engine/orders/misc/tracked` | Tracked miscellaneous orders |
-| `/control/engine/trades` | Active trades |
-| `/control/engine/exposure` | Aggregate and per-symbol directional exposure |
-| `/control/engine/inventory` | Per-account venue inventory |
-| `/control/engine/borrowable-inventory` | Per-account borrowable inventory |
-| `/control/engine/full-account-state` | Combined balances, inventory, and open orders |
-| `/control/engine/bba` | Current best bid/ask |
-| `/control/engine/orderbook` | L2 order book snapshot |
-| `/control/engine/price` | Latest cached price |
-| `/control/engine/spread` | Current bid/ask spread |
-| `/control/engine/state-snapshot` | Full engine state snapshot |
-| `/control/engine/orderbooks-out-of-sync` | Books flagged out of sync |
-| `/control/engine/counters` | Internal engine counters |
-| `/control/engine/markouts/pending` | Pending fill markout trackers |
-| `/control/engine/exchange-info` | Symbol precision and tick/lot rules |
-| `/control/engine/time` | Current engine timestamp (ms) |
-| `/control/engine/polymarket/event` | Polymarket event metadata |
-| `/control/engine/polymarket/orderbook/bba` | Polymarket outcome best bid/ask |
+| Endpoint | Query parameters | Handler |
+|---|---|---|
+| `/control/health` | — | Uptime, readiness, and mutation-gate status |
+| `/control/engine/strategies` | — | Loaded strategies, pause state, and quote-pull status |
+| `/control/engine/strategy-telemetry` | — | Per-strategy telemetry and order-rate counters |
+| `/control/engine/orders` | Optional: `symbol`, `exchange`, `market_type` | Active orders |
+| `/control/engine/orders/unacked` | — | Orders awaiting venue ack |
+| `/control/engine/orders/failed-cancels` | — | Failed cancel requests |
+| `/control/engine/orders/misc/tracked` | — | Tracked miscellaneous orders |
+| `/control/engine/trades` | — | Active trades |
+| `/control/engine/exposure` | — | Aggregate and per-symbol directional exposure |
+| `/control/engine/inventory` | Required: `exchange`, `market_type`, `symbol`, `account_id` | Per-account venue inventory |
+| `/control/engine/borrowable-inventory` | Required: `asset`, `exchange`, `market_type`, `account_id` | Per-account borrowable inventory |
+| `/control/engine/full-account-state` | Required: `account_id` | Combined balances, inventory, and open orders |
+| `/control/engine/bba` | Required: `exchange`, `market_type`, `symbol` | Current best bid/ask |
+| `/control/engine/orderbook` | Required: `exchange`, `market_type`, `symbol` | L2 order book snapshot |
+| `/control/engine/price` | Required: `exchange`, `market_type`, `symbol` | Latest cached price |
+| `/control/engine/spread` | Required: `exchange`, `market_type`, `symbol` | Current bid/ask spread |
+| `/control/engine/state-snapshot` | — | Full engine state snapshot |
+| `/control/engine/orderbooks-out-of-sync` | — | Books flagged out of sync |
+| `/control/engine/counters` | — | Internal engine counters |
+| `/control/engine/markouts/pending` | — | Pending fill markout trackers |
+| `/control/engine/exchange-info` | Optional: `symbol` | Symbol precision and tick/lot rules |
+| `/control/engine/time` | — | Current engine timestamp (ms) |
+| `/control/engine/polymarket/event` | Required: `condition_id` | Polymarket event metadata |
+| `/control/engine/polymarket/orderbook/bba` | Required: `asset_id` | Polymarket outcome best bid/ask |
 
 ### Strategy & state machine reads
 
-| Endpoint | Handler |
-|---|---|
-| `/control/strategy/orders` | Active orders scoped to a strategy |
-| `/control/strategy/trades` | Active trades scoped to a strategy |
-| `/control/strategy/virtual-balance` | Strategy virtual balance |
-| `/control/strategy/recent-orders` | Recent order history for a strategy |
-| `/control/strategy/sm/sync-progress` | Attached state machine sync progress |
-| `/control/strategy/sm/features` | Latest feature vector emitted by attached state machine |
-| `/control/sm/list` | All registered state machines in `StateMachineDispatcher` |
-| `/control/sm/sync-progress` | Sync progress for any registered state machine by name |
-| `/control/sm/features` | Latest feature vector for any registered state machine by name |
+| Endpoint | Query parameters | Handler |
+|---|---|---|
+| `/control/strategy/orders` | Required: `id` | Active orders scoped to a strategy |
+| `/control/strategy/trades` | Required: `id` | Active trades scoped to a strategy |
+| `/control/strategy/virtual-balance` | Required: `id` | Strategy virtual balance |
+| `/control/strategy/recent-orders` | Required: `id`; optional: `window_sec` | Recent order history for a strategy |
+| `/control/strategy/sm/sync-progress` | Required: `id`; optional: `symbol_idx` | Attached state machine sync progress |
+| `/control/strategy/sm/features` | Required: `id`; optional: `is_historical` (`true`/`false`) | Latest feature vector emitted by attached state machine |
+| `/control/sm/list` | — | All registered state machines in `StateMachineDispatcher` |
+| `/control/sm/sync-progress` | Required: `name`; optional: `symbol_idx` | Sync progress for any registered state machine by name |
+| `/control/sm/features` | Required: `name`; optional: `is_historical` (`true`/`false`) | Latest feature vector for any registered state machine by name |
 
 ## Mutating endpoints (`POST`)
 

@@ -267,11 +267,18 @@ void Live::StateUpdater::sync_strategy_row(int id,
     try {
         next = this->build_strategy(row, metadata);
     } catch (const SymbolInfoUnavailable &e) {
+        std::cerr << "[live_infra] WARN strategy " << id << " ("
+                  << row.strategy_name
+                  << ") waiting for venue symbol info: " << e.what()
+                  << std::endl;
         this->report_strategy_pending(id, state.fingerprint,
                                       "strategy waits for venue symbol info",
                                       {{"error", e.what()}}, false);
         return;
     } catch (const std::exception &e) {
+        std::cerr << "[live_infra] ERROR strategy " << id << " ("
+                  << row.strategy_name
+                  << ") failed to build: " << e.what() << std::endl;
         this->report_strategy_pending(id, state.fingerprint,
                                       "strategy row failed to build",
                                       {{"error", e.what()}}, true);

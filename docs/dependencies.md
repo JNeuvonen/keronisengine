@@ -8,11 +8,13 @@ Tested on Ubuntu 24.04 in CI:
 
 - **Compiler & build tools:** CMake >= 3.24, C++20 compiler (GCC 13+ or Clang 17+), Ninja, and autotools:
   ```bash
-  sudo apt-get install -y ninja-build autoconf autoconf-archive automake libtool pkg-config bison flex python3-venv
+  sudo apt-get update && sudo apt-get install -y \
+    build-essential cmake git curl zip unzip tar ninja-build \
+    autoconf autoconf-archive automake libtool pkg-config bison flex python3-venv
   ```
 - **C++ libraries via [vcpkg](https://github.com/microsoft/vcpkg):** defined in [`vcpkg.json`](https://github.com/JNeuvonen/keronisengine/blob/main/vcpkg.json) (Arrow/Parquet, OpenSSL, libcurl, libpq, SQLite3, nlohmann_json, simdjson, TBB, libsecp256k1, MPFR/GMP, ZeroMQ, NATS, libsodium, Catch2).
 - **ONNX Runtime:** downloaded automatically into `third_party/onnxruntime` by `make build` via [`scripts/fetch_onnxruntime.sh`](https://github.com/JNeuvonen/keronisengine/blob/main/scripts/fetch_onnxruntime.sh).
-- **Rust (`cargo`):** builds the bundled Hyperliquid EIP-712 signer shared library ([`src/rust/hyperliquid_signer`](https://github.com/JNeuvonen/keronisengine/tree/main/src/rust/hyperliquid_signer)).
+- **Rust >= 1.78 (`cargo` via [rustup](https://rustup.rs/)):** builds the bundled Hyperliquid EIP-712 signer shared library ([`src/rust/hyperliquid_signer`](https://github.com/JNeuvonen/keronisengine/tree/main/src/rust/hyperliquid_signer)). Ubuntu 24.04's `apt install cargo` (1.75) is too old for `Cargo.lock` v4.
 - **Python 3 + `pyarrow`:** only needed to run the synthetic data generator in `examples/quickstart_backtest/`.
 
 ## Runtime dependencies
@@ -20,9 +22,9 @@ Tested on Ubuntu 24.04 in CI:
 | Mode / Binaries | Required | Optional |
 |---|---|---|
 | **Offline** (`backtest_runner`, `create_bars`, `historical_feature_gen`) | Local `DATA_DIR_ROOT` directory (Parquet/SQLite datasets) | None — zero external services |
-| **Live & Paper** (`live_infra`, `export_strategy_config`) | **PostgreSQL** (`DB_CONNECTION_STR`), local disk (`DATA_DIR_ROOT`, atomic `TradingState` snapshots, SQLite liveness/handoff) | **NATS** (`ENABLE_NATS=0` disables it), **`cpp_live_proxy`** (Python 3.12, only for CCXT crypto exchanges or IBKR equities) |
+| **Live & Paper** (`live_infra`, `export_strategy_config`) | **PostgreSQL** (`DB_HOST`/`DB_PORT`/`DB_NAME`/`DB_USER`/`DB_PASSWORD` for `live_infra`; `DB_CONNECTION_STR` for `deploy/migrate.sh` and `export_strategy_config`), local disk (`DATA_DIR_ROOT`, atomic `TradingState` snapshots, SQLite liveness/handoff), **`cpp_live_proxy`** (Python 3.12, serves venue symbol metadata on startup plus CCXT/IBKR execution) | **NATS** (`ENABLE_NATS_PUBLISHER=0` disables it) |
 
-Native C++ clients for **Polymarket**, **Hyperliquid**, and **Aster** run directly inside `live_infra` without `cpp_live_proxy`.
+Order signing and submission for **Polymarket**, **Hyperliquid**, and **Aster** run natively in C++ inside `live_infra`, while `cpp_live_proxy` provides venue symbol metadata (`symbol_exchange_info`) on boot and order routing for CCXT exchanges and IBKR equities.
 
 ### PostgreSQL schema & migrations
 

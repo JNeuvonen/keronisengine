@@ -84,9 +84,9 @@ make backtest
 
 ## Dependencies
 
-- **Build (Linux):** CMake >= 3.24, C++20 compiler (GCC 13+ or Clang 17+), Ninja, [vcpkg](https://github.com/microsoft/vcpkg) (`VCPKG_ROOT` or `./vcpkg`), Rust (`cargo` for `hyperliquid_signer`), and Python 3 + `pyarrow` for the example backtest data generator. ONNX Runtime is fetched automatically by `make build`.
+- **Build (Linux):** CMake >= 3.24, C++20 compiler (GCC 13+ or Clang 17+), Ninja, [vcpkg](https://github.com/microsoft/vcpkg) (`VCPKG_ROOT` or `./vcpkg`), Rust >= 1.78 via `rustup` (`cargo` for `hyperliquid_signer`), and Python 3 + `pyarrow` for the example backtest data generator. ONNX Runtime is fetched automatically by `make build`.
 - **Runtime — offline (`backtest_runner`, `create_bars`, `historical_feature_gen`):** local `DATA_DIR_ROOT` directory only (no database, NATS, or proxy required).
-- **Runtime — live & paper (`live_infra`, `export_strategy_config`):** PostgreSQL (`DB_CONNECTION_STR`, bootstrapped via [`./deploy/migrate.sh`](deploy/migrate.sh)) and local disk for `DATA_DIR_ROOT` + `TradingState` recovery. Optional: NATS (`ENABLE_NATS=0` disables it) and [`cpp_live_proxy`](src/py/cpp_live_proxy) (Python 3.12, only for CCXT exchanges or IBKR equities; Polymarket, Hyperliquid, and Aster run natively in C++).
+- **Runtime — live & paper (`live_infra`, `export_strategy_config`):** PostgreSQL (`DB_HOST`/`DB_PORT`/`DB_NAME`/`DB_USER`/`DB_PASSWORD` for `live_infra`; `DB_CONNECTION_STR` for [`./deploy/migrate.sh`](deploy/migrate.sh) and `export_strategy_config`), local disk for `DATA_DIR_ROOT` + `TradingState` recovery, and [`cpp_live_proxy`](src/py/cpp_live_proxy) (Python 3.12, for venue symbol metadata on startup and CCXT/IBKR execution; Polymarket, Hyperliquid, and Aster order signing runs natively in C++). Optional: NATS (`ENABLE_NATS_PUBLISHER=0` disables it).
 
 ## Contact
 

@@ -5,14 +5,23 @@
 ### Build dependencies
 
 - Linux (Ubuntu 24.04 tested in CI), CMake >= 3.24, C++20 compiler (GCC 13+ or Clang 17+)
-- Build tools: `sudo apt-get install -y ninja-build autoconf autoconf-archive automake libtool pkg-config bison flex python3-venv`
+- Build tools:
+  ```bash
+  sudo apt-get update && sudo apt-get install -y \
+    build-essential cmake git curl zip unzip tar ninja-build \
+    autoconf autoconf-archive automake libtool pkg-config bison flex python3-venv
+  ```
 - [vcpkg](https://github.com/microsoft/vcpkg) bootstrapped locally:
   ```bash
   git clone https://github.com/microsoft/vcpkg "$HOME/vcpkg"
   "$HOME/vcpkg/bootstrap-vcpkg.sh" -disableMetrics
   export VCPKG_ROOT="$HOME/vcpkg"
   ```
-- Rust toolchain (`cargo`) for the Hyperliquid order signer crate (`src/rust/hyperliquid_signer`)
+- Rust toolchain >= 1.78 (`cargo`, via [rustup](https://rustup.rs/)) for the Hyperliquid order signer crate (`src/rust/hyperliquid_signer`). Note: Ubuntu 24.04's `apt install cargo` ships Rust 1.75, which cannot parse `Cargo.lock` v4 — install via `rustup`:
+  ```bash
+  curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
+  source "$HOME/.cargo/env"
+  ```
 - Python 3 with `pyarrow` in a virtualenv (used by `examples/quickstart_backtest/generate_sample_data.py`)
 
 ### Runtime dependencies
@@ -20,7 +29,7 @@
 | Mode / Binaries | Required | Optional |
 |---|---|---|
 | **Offline** (`backtest_runner`, `create_bars`, `historical_feature_gen`) | Local `DATA_DIR_ROOT` directory (Parquet/SQLite datasets) | None — no PostgreSQL, NATS, or proxy needed |
-| **Live & Paper** (`live_infra`, `export_strategy_config`) | **PostgreSQL** (`DB_CONNECTION_STR`, initialized via `./deploy/migrate.sh`), local disk for `DATA_DIR_ROOT` & `TradingState` recovery | **NATS** (`ENABLE_NATS=0` disables it), **`cpp_live_proxy`** (Python 3.12, only for CCXT exchanges or IBKR equities; Polymarket/Hyperliquid/Aster run natively in C++) |
+| **Live & Paper** (`live_infra`, `export_strategy_config`) | **PostgreSQL** (`DB_HOST`/`DB_PORT`/`DB_NAME`/`DB_USER`/`DB_PASSWORD` for `live_infra`; `DB_CONNECTION_STR` for `./deploy/migrate.sh` and `export_strategy_config`), local disk for `DATA_DIR_ROOT` & `TradingState` recovery, and **`cpp_live_proxy`** (venue symbol metadata / CCXT & IBKR execution; set `CCXT_PROXY_BASE_URL`) | **NATS** (`ENABLE_NATS_PUBLISHER=0` disables it) |
 
 ### Compile & test
 

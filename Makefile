@@ -13,7 +13,8 @@ help:
 	@echo "  make clean     Remove $(BUILD_DIR)/"
 
 configure:
-	@if [ ! -f "$(BUILD_DIR)/CMakeCache.txt" ]; then \
+	@CACHED_STRAT="$$(grep -E '^KERONIS_STRATEGY_DIRS:' "$(BUILD_DIR)/CMakeCache.txt" 2>/dev/null | cut -d= -f2- || true)"; \
+	if [ ! -f "$(BUILD_DIR)/CMakeCache.txt" ] || [ -n "$(KERONIS_STRATEGY_DIRS)" -a "$$CACHED_STRAT" != "$(KERONIS_STRATEGY_DIRS)" ]; then \
 		ORT="$${ONNXRUNTIME_ROOT:-$$(./scripts/fetch_onnxruntime.sh)}"; \
 		GEN=""; command -v ninja >/dev/null 2>&1 && GEN="-G Ninja"; \
 		TC=""; \
@@ -36,6 +37,11 @@ test: build
 
 backtest: build
 	@PY="$${PYTHON:-$$( [ -x .venv/bin/python ] && echo .venv/bin/python || echo python3 )}"; \
+	if ! "$$PY" -c "import pyarrow" >/dev/null 2>&1; then \
+		echo "Error: pyarrow is required for the quickstart data generator (using $$PY)." >&2; \
+		echo "Run: python3 -m venv .venv && .venv/bin/pip install pyarrow" >&2; \
+		exit 1; \
+	fi; \
 	PYTHON="$$PY" ./examples/quickstart_backtest/run.sh ./$(BUILD_DIR)/bin/backtest_runner
 
 clean:
