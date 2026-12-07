@@ -144,10 +144,14 @@ void Dashboard::add_engine_state_snapshot(
     tm day_start_tm = *gmtime(&day_start_time);
 
     if (curr_tm.tm_mday != day_start_tm.tm_mday) {
-        double day_percentage_change =
-            ((snapshot.nav.toDouble() / day_start_tick.nav.toDouble()) - 1.0) *
-            100;
-        day_percentage_changes.push_back(day_percentage_change);
+        const double start_nav = day_start_tick.nav.toDouble();
+        if (start_nav > 0.0) {
+            double day_percentage_change =
+                ((snapshot.nav.toDouble() / start_nav) - 1.0) * 100.0;
+            if (std::isfinite(day_percentage_change)) {
+                day_percentage_changes.push_back(day_percentage_change);
+            }
+        }
         day_start_tick = snapshot;
     }
 

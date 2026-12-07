@@ -216,12 +216,13 @@ void Dashboard::render_period_returns() {
             const double latest_day_center =
                 static_cast<double>((curr_sec / 86400) * 86400 + 43200);
 
-            double max_abs_ret = 1.0;
+            double max_abs_ret = 0.5;
             for (size_t i = 0; i < n; ++i) {
                 const size_t days_ago = n - 1 - i;
                 times[i] =
                     latest_day_center - static_cast<double>(days_ago) * kOneDaySeconds;
                 const double return_val = day_percentage_changes[i];
+                if (!std::isfinite(return_val)) continue;
                 if (return_val > 0.0) {
                     positive_returns[i] = return_val;
                 } else if (return_val < 0.0) {
@@ -236,7 +237,7 @@ void Dashboard::render_period_returns() {
             ImPlot::SetupAxisLimits(
                 ImAxis_X1, x_min, x_max,
                 auto_fit_x ? ImGuiCond_Always : ImGuiCond_Once);
-            const double y_lim = max_abs_ret * 1.15;
+            const double y_lim = std::min(max_abs_ret, 100.0) * 1.15;
             ImPlot::SetupAxisLimits(ImAxis_Y1, -y_lim, y_lim, ImGuiCond_Always);
 
             const double bar_width = kOneDaySeconds * 0.8;
