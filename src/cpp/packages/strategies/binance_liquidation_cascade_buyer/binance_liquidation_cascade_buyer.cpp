@@ -59,12 +59,11 @@ void cancel_expired_orders(long long now_ms, Core::StrategyDecision& decision,
     }
 }
 
-void maybe_submit_entry_order(long long now_ms, Core::Engine& engine,
-                              Core::Strategy& strategy,
-                              Core::StrategyDecision& decision,
-                              Core::TradeTicker& ticker,
-                              const Core::Signal& signal,
-                              const mpfr::mpreal& sizing_coeff_delta) {
+void submit_entry_order(long long now_ms, Core::Engine& engine,
+                        Core::Strategy& strategy,
+                        Core::StrategyDecision& decision,
+                        Core::TradeTicker& ticker, const Core::Signal& signal,
+                        const mpfr::mpreal& sizing_coeff_delta) {
     if (!engine.is_backtest &&
         engine.get_time_to_next_kline_close(kBarIntervalMs) < kMinTimeToCloseMs) {
         return;
@@ -119,11 +118,11 @@ bool should_close_trade(Core::Engine& engine, const Core::Trade& trade,
            signal.prediction < trade.prediction->prediction;
 }
 
-void maybe_submit_close_orders(long long now_ms, Core::Engine& engine,
-                               Core::Strategy& strategy,
-                               Core::StrategyDecision& decision,
-                               Core::TradeTicker& ticker,
-                               const Core::Signal& signal) {
+void submit_close_orders(long long now_ms, Core::Engine& engine,
+                         Core::Strategy& strategy,
+                         Core::StrategyDecision& decision,
+                         Core::TradeTicker& ticker,
+                         const Core::Signal& signal) {
     if (!engine.is_backtest &&
         engine.get_time_to_next_kline_close(kBarIntervalMs) < kMinTimeToCloseMs) {
         return;
@@ -275,12 +274,12 @@ std::vector<Core::StrategyDecision> on_market_event(
                 const mpfr::mpreal delta = target_coeff - current_coeff;
 
                 if (delta > 0) {
-                    maybe_submit_entry_order(now_ms, engine, strategy, decision,
-                                             *ticker, *signal, delta);
+                    submit_entry_order(now_ms, engine, strategy, decision,
+                                       *ticker, *signal, delta);
                 }
 
-                maybe_submit_close_orders(now_ms, engine, strategy, decision,
-                                          *ticker, *signal);
+                submit_close_orders(now_ms, engine, strategy, decision, *ticker,
+                                    *signal);
             }
         }
 
