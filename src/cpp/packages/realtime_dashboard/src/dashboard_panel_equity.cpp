@@ -201,38 +201,45 @@ void Dashboard::render_period_returns() {
         ImPlot::SetupAxisScale(ImAxis_X1, ImPlotScale_Time);
         ImPlot::SetupAxisFormat(ImAxis_Y1, "%.1f%%");
 
-        if (!day_percentage_changes.empty()) {
-            std::vector<double> times;
-            std::vector<double> positive_returns;
-            std::vector<double> negative_returns;
+        if (!day_percentage_changes.empty() && !snapshots.empty()) {
+            constexpr double kOneDaySeconds = 24.0 * 60.0 * 60.0;
+            constexpr double kOneYearSeconds = 365.0 * kOneDaySeconds;
 
-            // Convert timestamps to time_t for each day
-            time_t curr_time = snapshots.back().timestamp_ms / 1000;
-            tm* curr_tm = gmtime(&curr_time);
+            const size_t n = day_percentage_changes.size();
+            std::vector<double> times(n);
+            std::vector<double> positive_returns(n, 0.0);
+            std::vector<double> negative_returns(n, 0.0);
 
-            for (size_t i = 0; i < day_percentage_changes.size(); i++) {
-                // Move back i days from current date
-                tm temp_tm = *curr_tm;
-                temp_tm.tm_mday -= i;
-                timegm(&temp_tm);  // Normalize date
-                times.push_back(static_cast<double>(timegm(&temp_tm)));
+            // Anchor bars to fixed UTC noon per calendar day so intraday
+            // ticks never shift historical bars horizontally.
+            const long long curr_sec = snapshots.back().timestamp_ms / 1000;
+            const double latest_day_center =
+                static_cast<double>((curr_sec / 86400) * 86400 + 43200);
 
-                double return_val =
-                    day_percentage_changes[day_percentage_changes.size() - 1 -
-                                           i];
-                positive_returns.push_back(return_val > 0 ? return_val : 0);
-                negative_returns.push_back(return_val < 0 ? return_val : 0);
+            double max_abs_ret = 1.0;
+            for (size_t i = 0; i < n; ++i) {
+                const size_t days_ago = n - 1 - i;
+                times[i] =
+                    latest_day_center - static_cast<double>(days_ago) * kOneDaySeconds;
+                const double return_val = day_percentage_changes[i];
+                if (return_val > 0.0) {
+                    positive_returns[i] = return_val;
+                } else if (return_val < 0.0) {
+                    negative_returns[i] = return_val;
+                }
+                max_abs_ret = std::max(max_abs_ret, std::abs(return_val));
             }
 
-            // Reverse the vectors to show oldest to newest
-            std::reverse(times.begin(), times.end());
-            std::reverse(positive_returns.begin(), positive_returns.end());
-            std::reverse(negative_returns.begin(), negative_returns.end());
+            const double x_min = times.front() - kOneDaySeconds;
+            const double x_max =
+                std::max(times.back() + kOneDaySeconds, x_min + kOneYearSeconds);
+            ImPlot::SetupAxisLimits(
+                ImAxis_X1, x_min, x_max,
+                auto_fit_x ? ImGuiCond_Always : ImGuiCond_Once);
+            const double y_lim = max_abs_ret * 1.15;
+            ImPlot::SetupAxisLimits(ImAxis_Y1, -y_lim, y_lim, ImGuiCond_Always);
 
-            // Calculate width in seconds for one day
-            const double one_day_seconds = 24 * 60 * 60;
-            const double bar_width =
-                one_day_seconds * 0.8;  // Use 80% of a day's width
+            const double bar_width = kOneDaySeconds * 0.8;
 
             ImPlot::SetNextFillStyle(ImVec4(0.0f, 0.8f, 0.0f, 1.0f));
             ImPlot::PlotBars("##Positive", times.data(),
