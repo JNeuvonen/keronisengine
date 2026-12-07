@@ -40,7 +40,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y ninja-build autoconf autoconf-archive automake libtool pkg-config bison flex python3-venv libgl1-mesa-dev libx11-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev
       - run: |
           python3 -m venv .venv
-          .venv/bin/pip install --no-cache-dir pyarrow
+          .venv/bin/pip install --no-cache-dir numpy pyarrow
       - run: |
           git clone https://github.com/microsoft/vcpkg "$VCPKG_ROOT"
           "$VCPKG_ROOT/bootstrap-vcpkg.sh" -disableMetrics
@@ -58,4 +58,4 @@ jobs:
       - run: cmake --build build
       - run: ./build/bin/trading_engine_tests
       - run: ./build/bin/live_infra_tests "[state_machines],[custom_alt_data],[offline_bar_generator],[paper_exchange],[paper_trading],[quote_holds],[normalized_trade],[lighter_market_data],[ohlcv]"
-      - run: PYTHON=.venv/bin/python ./examples/quickstart_backtest/run.sh ./build/bin/backtest_runner
+      - run: PYTHON=.venv/bin/python ./examples/binance_liquidation_cascade_buyer/run.sh ./build/bin/backtest_runner --no-gui

@@ -10,7 +10,7 @@ Thanks for your interest in contributing to KeronisEngine!
    cmake --build build -j"$(nproc)"
    ./build/bin/trading_engine_tests
    ./build/bin/live_infra_tests "[state_machines],[custom_alt_data],[paper_exchange],[paper_trading],[quote_holds],[normalized_trade],[lighter_market_data],[ohlcv]"
-   ./examples/quickstart_backtest/run.sh ./build/bin/backtest_runner
+   ./examples/binance_liquidation_cascade_buyer/run.sh ./build/bin/backtest_runner --no-gui
    ```
 3. Run the public-tree hygiene check before opening a PR:
    ```bash

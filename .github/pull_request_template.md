@@ -3,5 +3,5 @@
 
 ## Verification
 - [ ] `./build/bin/trading_engine_tests` passes
-- [ ] `./examples/quickstart_backtest/run.sh ./build/bin/backtest_runner` passes
+- [ ] `./examples/binance_liquidation_cascade_buyer/run.sh ./build/bin/backtest_runner --no-gui` passes
 - [ ] `./scripts/check_public_tree.sh` passes

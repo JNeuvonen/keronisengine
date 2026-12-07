@@ -17,7 +17,7 @@ Tested on Ubuntu 24.04 in CI:
 - **C++ libraries via [vcpkg](https://github.com/microsoft/vcpkg):** defined in [`vcpkg.json`](https://github.com/JNeuvonen/keronisengine/blob/main/vcpkg.json) (Arrow/Parquet, OpenSSL, libcurl, libpq, SQLite3, nlohmann_json, simdjson, TBB, libsecp256k1, MPFR/GMP, ZeroMQ, NATS, libsodium, Catch2).
 - **ONNX Runtime:** downloaded automatically into `third_party/onnxruntime` by `make build` via [`scripts/fetch_onnxruntime.sh`](https://github.com/JNeuvonen/keronisengine/blob/main/scripts/fetch_onnxruntime.sh).
 - **Rust >= 1.78 (`cargo` via [rustup](https://rustup.rs/)):** builds the bundled Hyperliquid EIP-712 signer shared library ([`src/rust/hyperliquid_signer`](https://github.com/JNeuvonen/keronisengine/tree/main/src/rust/hyperliquid_signer)). Ubuntu 24.04's `apt install cargo` (1.75) is too old for `Cargo.lock` v4.
-- **Python 3 + `pyarrow`:** only needed to run the synthetic data generator in `examples/quickstart_backtest/`.
+- **Python 3 + `numpy` + `pyarrow`:** only needed to run the example backtest in `examples/binance_liquidation_cascade_buyer/`.
 
 ## Runtime dependencies
 

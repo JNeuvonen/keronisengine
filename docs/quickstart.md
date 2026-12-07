@@ -24,7 +24,7 @@
   curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y
   source "$HOME/.cargo/env"
   ```
-- Python 3 with `pyarrow` in a virtualenv (used by `examples/quickstart_backtest/generate_sample_data.py`)
+- Python 3 with `numpy` and `pyarrow` in a virtualenv (used by `examples/binance_liquidation_cascade_buyer/train.py`)
 
 ### Runtime dependencies
 
@@ -83,37 +83,21 @@ make test
 
 Why the tag filter on `live_infra_tests`? The unfiltered binary also contains live-network and exchange-testnet integration tests that require API keys and live WebSocket connections.
 
-### Run the example backtest
-
-`examples/quickstart_backtest/run.sh` generates 6 hours of synthetic 1-minute `BTCUSDT` Parquet bars and runs `sma_crossover` through `backtest_runner`:
-
-```bash
-python3 -m venv .venv
-.venv/bin/pip install pyarrow
-PYTHON=.venv/bin/python ./examples/quickstart_backtest/run.sh ./build/bin/backtest_runner
-```
-
-Output includes periodic NAV/PnL lines and dumps `summary.json`, `trades.json`, and `equity_curve.json`:
-
-```text
-[BACKTEST 2026-01-01 05:59:59.999UTC] NAV: 100087 | PnL: +82.5 | Fees: 2.1 | MaxDD: 0.00% | Trades: 5 (W:5 L:0 100%) | ...
-[backtest_runner] dumped 5 trades to .../results/trades.json
-[backtest_runner] dumped summary to .../results/summary.json
-[backtest_runner] dumped equity curve to .../results/equity_curve.json
-```
-
-### Run the end-to-end ONNX example (`binance_liquidation_cascade_buyer`)
+### Run the example ONNX backtest (`binance_liquidation_cascade_buyer`)
 
 `examples/binance_liquidation_cascade_buyer/` pairs a retired early production strategy ([`binance_liquidation_cascade_buyer.cpp`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/strategies/binance_liquidation_cascade_buyer/binance_liquidation_cascade_buyer.cpp)) with pretrained ONNX weights hosted on GitHub Releases (`example-models-v1`, training cutoff: start of 2024, auto-downloaded and SHA-256 verified) plus a zero-extra-dependency trainer (`train.py`, requiring only `numpy` + `pyarrow`):
 
 ```bash
+python3 -m venv .venv
 .venv/bin/pip install numpy pyarrow
-make cascade-backtest
 
-# Replay the retired prod ONNX weights out-of-sample from 2024 forwards on real
+# Instant offline synthetic cascade backtest (trains a Ridge ONNX model locally)
+make backtest
+
+# Or replay the retired prod ONNX weights out-of-sample from 2024 forwards on real
 # public Binance Vision 15m klines (XRPUSDT, SOLUSDT; no API key).
 # Opens the native ImGui/GLFW dashboard when a display is present (pass --no-gui for headless, --train to fit your own):
-PYTHON=.venv/bin/python ./examples/binance_liquidation_cascade_buyer/run.sh --binance
+./examples/binance_liquidation_cascade_buyer/run.sh --binance
 ```
 
 !!! warning "Educational reference only"

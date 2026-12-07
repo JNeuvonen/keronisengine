@@ -33,7 +33,7 @@
 - [cross_venue_arb.cpp](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/strategies/cross_venue_arb/cross_venue_arb.cpp)
 - [windowed_taker_flow_sm.cpp](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/historical_feature_gen/src/transformations/windowed_taker_flow_sm.cpp)
 - [spread_sm.cpp](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/historical_feature_gen/src/transformations/spread_sm.cpp)
-- [sma_crossover.cpp](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/strategies/sma_crossover/sma_crossover.cpp)
+- [binance_liquidation_cascade_buyer.cpp](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/strategies/binance_liquidation_cascade_buyer/binance_liquidation_cascade_buyer.cpp)
 - [ring_buffer_book.h](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/trading_engine/include/market_making/dtypes/ring_buffer_book.h)
 - [paper_exchange.h](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/live_infra/include/live_infra/paper_exchange.h)
 - [quote_holds.h](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/live_infra/include/live_infra/quote_holds.h)

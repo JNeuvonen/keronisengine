@@ -3,7 +3,7 @@
 Strategies are plain C++ functions registered by name with `KERONIS_REGISTER_STRATEGY`. You keep your proprietary strategies in your own directory or private repo and compile them into KeronisEngine without editing any engine file.
 
 !!! note "Bundled example strategies"
-    The strategies shown below (`binance_onnx_perp`, `polymarket_digital`, `cross_venue_arb`, `sma_crossover`) are LLM-generated reference examples included to show human engineers and coding agents how to wire callbacks, locking, ONNX inference, and order construction. They are not production alpha—do not run them with real money.
+    The strategies shown below (`binance_liquidation_cascade_buyer`, `binance_onnx_perp`, `polymarket_digital`, `cross_venue_arb`) are reference examples included to show human engineers and coding agents how to wire callbacks, locking, ONNX inference, and order construction. They are not live production alpha—do not run them with real money.
 
 ## Building external strategies
 
@@ -97,13 +97,13 @@ Run it in one command:
 
 ```bash
 # Instant offline synthetic cascade demo (trains a Ridge ONNX model locally)
-make cascade-backtest
+make backtest
 
 # Replay the retired prod ONNX weights (auto-downloaded + SHA-256 verified from
 # release example-models-v1, training cutoff 2024 start) out-of-sample on real
 # public Binance Vision 15m klines (XRPUSDT, SOLUSDT, 2024+ OOS; no API key).
 # Opens the native ImGui/GLFW dashboard when a display is present (pass --no-gui for headless):
-PYTHON=.venv/bin/python ./examples/binance_liquidation_cascade_buyer/run.sh --binance
+./examples/binance_liquidation_cascade_buyer/run.sh --binance
 ```
 
 ---
@@ -185,12 +185,6 @@ A minimal cross-venue lead-lag / spread arbitrage example. It subscribes to `bin
 
 ---
 
-## Quickstart example: SMA crossover
-
-Source: [`src/cpp/packages/strategies/sma_crossover/sma_crossover.cpp`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/strategies/sma_crossover/sma_crossover.cpp)
-
-A self-contained 5/20 moving-average crossover on 1-minute bars used by `examples/quickstart_backtest/run.sh`. It requires no external model or state machine, making it the fastest smoke test for verifying a fresh build.
-
 ## How the callbacks work
 
 - `strategy.strategy_callback`: invoked on market events and periodic state polls. Returns a vector of `Core::StrategyDecision` containing new orders and cancellations.
@@ -210,6 +204,5 @@ A self-contained 5/20 moving-average crossover on 1-minute bars used by `example
 - **`polymarket_digital`**: Polymarket short-dated digital options market making (Binance reference price → fair probability → native Polymarket CLOB execution).
 - **`binance_onnx_perp`**: Binance perpetuals predictive-model strategy (`WindowedTakerFlowSM` → `OnnxModel::predict()` → `Core::StrategyHelpers`).
 - **`cross_venue_arb`**: Cross-venue lead-lag / spread arbitrage between Binance perpetuals and a traded execution venue.
-- **`sma_crossover`**: 5/20 moving-average crossover on 1-minute bars (used by the quickstart backtest).
 - **`test_quoter`**, **`test_taker`**, **`test_market_maker`**: Minimal order-routing test harnesses.
 - **`discretionary`**: Command-driven execution with stops and take-profits.

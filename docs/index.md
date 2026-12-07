@@ -10,7 +10,7 @@ For a visual breakdown of module boundaries, threading, and memory layout, see [
 
 | Page | Covers |
 |---|---|
-| [Quickstart](quickstart.md) | Native Linux CMake/vcpkg build (`make test`), unit tests, the `sma_crossover` smoke test, and the end-to-end `binance_liquidation_cascade_buyer` ONNX backtest (with live ImGui/GLFW dashboard). |
+| [Quickstart](quickstart.md) | Native Linux CMake/vcpkg build (`make test`), unit tests, and the end-to-end `binance_liquidation_cascade_buyer` ONNX backtest (with live ImGui/GLFW dashboard). |
 | [Dependencies](dependencies.md) | Build dependencies, runtime dependencies by mode, PostgreSQL `deploy/migrate.sh`, and optional `cpp_live_proxy`. |
 | [Comparison](comparison.md) | Architectural tradeoffs relative to NautilusTrader and HftBacktest. |
 | [FAQ](faq.md) | Direct Q&A on design choices, ONNX inference, hardware, venues, and live operations. |
@@ -56,7 +56,7 @@ For a visual breakdown of module boundaries, threading, and memory layout, see [
 ## Included in the repository
 
 - **Platform:** Linux, C++20 (engine), Rust (Hyperliquid signer), Python 3.12 (bundled `cpp_live_proxy`).
-- **Binaries & tests:** `live_infra`, `backtest_runner`, `historical_feature_gen`, `create_bars`, `export_strategy_config`, 270+ Catch2 unit tests, 2 streaming feature templates (`windowed_taker_flow`, `spread`), reference strategies (`binance_liquidation_cascade_buyer`, `polymarket_digital`, `binance_onnx_perp`, `cross_venue_arb`, `discretionary`, `sma_crossover`), and `deploy/` SQL schema & config templates.
+- **Binaries & tests:** `live_infra`, `backtest_runner`, `historical_feature_gen`, `create_bars`, `export_strategy_config`, 270+ Catch2 unit tests, 2 streaming feature templates (`windowed_taker_flow`, `spread`), reference strategies (`binance_liquidation_cascade_buyer`, `polymarket_digital`, `binance_onnx_perp`, `cross_venue_arb`, `discretionary`), and `deploy/` SQL schema & config templates.
 - **Machine-readable docs:** [`/llms.txt`](https://engine.keronis.ai/llms.txt) and [`/llms-full.txt`](https://engine.keronis.ai/llms-full.txt).
 
 ## Dependencies

@@ -59,4 +59,4 @@
 - `output_dir`: directory where `summary.json`, `trades.json`, and `equity_curve.json` are written (omitted or empty suppresses dumps).
 - `market_data_replay`: `load_mode` (`"eager"` or `"streaming"`), `chunk_duration_ms`, and `reader_threads`.
 
-See `examples/quickstart_backtest/generate_sample_data.py` for a complete working example.
+See `examples/binance_liquidation_cascade_buyer/train.py` for a complete working example.

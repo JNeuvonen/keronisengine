@@ -108,7 +108,7 @@ See [Core Primitives & Invariants](core-primitives.md) and [Live & Paper Trading
 
 ### Does KeronisEngine ship with alpha or model training, and how do I keep my strategies private?
 
-No. The bundled strategies (`binance_onnx_perp`, `polymarket_digital`, `cross_venue_arb`, `sma_crossover`) are LLM-generated reference examples showing how to wire callbacks, locking, ONNX inference, and order construction—not profitable production alpha. You train your models in whatever stack you prefer (LightGBM, XGBoost, PyTorch, etc.) and export to `.onnx`.
+No. The bundled strategies (`binance_liquidation_cascade_buyer`, `binance_onnx_perp`, `polymarket_digital`, `cross_venue_arb`) are reference examples showing how to wire callbacks, locking, ONNX inference, and order construction—not live production alpha. You train your models in whatever stack you prefer (LightGBM, XGBoost, PyTorch, etc.) and export to `.onnx`.
 
 To keep your strategies and state machines private while pulling upstream updates, put them in your own directory or private repo, register them with `KERONIS_REGISTER_STRATEGY` / `KERONIS_REGISTER_STATE_MACHINE` / `KERONIS_REGISTER_ALT_DATA`, and pass `-DKERONIS_STRATEGY_DIRS="/path/to/private"` to CMake without forking this repository. See [Strategies](strategies.md).
 
