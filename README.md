@@ -10,7 +10,7 @@ Docs: **[engine.keronis.ai](https://engine.keronis.ai/)** ([Quickstart](https://
 
 ## Try It
 
-Replay the retired production ONNX strategy (`binance_liquidation_cascade_buyer`) on real public Binance Vision 15m klines (`XRPUSDT`, `SOLUSDT`, 2024+ OOS — no API key needed):
+Run a retired strategy (`binance_liquidation_cascade_buyer`) that ran in production with perfect train–serve parity on 2024+ Binance data:
 
 ```bash
 git clone https://github.com/JNeuvonen/keronisengine && cd keronisengine
@@ -19,7 +19,7 @@ python3 -m venv .venv && .venv/bin/pip install numpy pyarrow
 ./examples/binance_liquidation_cascade_buyer/run.sh --binance
 ```
 
-This auto-downloads and SHA-256-verifies the pretrained ONNX weights, fetches public Binance Vision klines, runs the C++20 backtest, and opens the live ImGui/GLFW equity dashboard (pass `--no-gui` on headless servers, or `make backtest` for an instant offline synthetic run). Full Linux prerequisites: [Quickstart](https://engine.keronis.ai/quickstart/).
+No API keys needed — pulls the ONNX weights and public Binance klines automatically and opens the live GUI (`--no-gui` for headless). Prerequisites: [Quickstart](https://engine.keronis.ai/quickstart/).
 
 ## Core Features
 
