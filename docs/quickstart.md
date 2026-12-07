@@ -100,6 +100,22 @@ Output includes periodic NAV/PnL lines and dumps `summary.json`, `trades.json`, 
 [backtest_runner] dumped equity curve to .../results/equity_curve.json
 ```
 
+### Run the end-to-end ONNX example (`binance_liquidation_cascade_buyer`)
+
+`examples/binance_liquidation_cascade_buyer/` pairs a retired early production strategy ([`binance_liquidation_cascade_buyer.cpp`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/strategies/binance_liquidation_cascade_buyer/binance_liquidation_cascade_buyer.cpp)) with a self-contained Python trainer (`train.py`, requiring only `numpy` + `pyarrow`) that fits an 8-feature Ridge regression model, exports an `.onnx` binary, and runs it through `backtest_runner`:
+
+```bash
+.venv/bin/pip install numpy pyarrow
+make cascade-backtest
+
+# Or train and backtest out-of-sample on real public Binance Vision 15m futures klines (no API key):
+PYTHON=.venv/bin/python ./examples/binance_liquidation_cascade_buyer/run.sh \
+  --binance --symbol BTCUSDT --train-month 2025-11 --test-month 2025-12
+```
+
+!!! warning "Educational reference only"
+    `binance_liquidation_cascade_buyer` is an early retired production strategy open-sourced to show multi-horizon `OhlcvDataset` features, in-process ONNX inference, conviction-scaled sizing ramps, order expiry, and hold-duration exits. Historical edges decay—do not deploy it with real capital without your own research and out-of-sample validation.
+
 ### Bootstrap PostgreSQL (for `live_infra`)
 
 Offline binaries need no database. To run `live_infra` (paper or live), create a PostgreSQL database and apply the baseline schema and any forward migrations with [`deploy/migrate.sh`](https://github.com/JNeuvonen/keronisengine/blob/main/deploy/migrate.sh):

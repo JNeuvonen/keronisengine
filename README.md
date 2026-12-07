@@ -75,11 +75,16 @@ make build
 make test
 ```
 
-Run the example `sma_crossover` backtest:
+Run the example backtests (`sma_crossover` or the retired production `binance_liquidation_cascade_buyer` ONNX example):
 
 ```bash
-python3 -m venv .venv && .venv/bin/pip install pyarrow
-make backtest
+python3 -m venv .venv && .venv/bin/pip install numpy pyarrow
+make backtest           # 5/20 SMA crossover on synthetic 1m bars
+make cascade-backtest   # Trains a Ridge ONNX model and runs binance_liquidation_cascade_buyer
+
+# Or run binance_liquidation_cascade_buyer on real public Binance Vision 15m klines (no API key):
+PYTHON=.venv/bin/python ./examples/binance_liquidation_cascade_buyer/run.sh \
+  --binance --symbol BTCUSDT --train-month 2025-11 --test-month 2025-12
 ```
 
 ## Dependencies

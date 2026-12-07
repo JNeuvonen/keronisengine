@@ -80,6 +80,31 @@ KERONIS_REGISTER_STRATEGY("my_strategy", bind_my_strategy);
 
 ---
 
+## Binance Liquidation Cascade Buyer (Retired Production Reference)
+
+Source: [`src/cpp/packages/strategies/binance_liquidation_cascade_buyer/binance_liquidation_cascade_buyer.cpp`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/strategies/binance_liquidation_cascade_buyer/binance_liquidation_cascade_buyer.cpp) · Runnable trainer & backtest: [`examples/binance_liquidation_cascade_buyer/`](https://github.com/JNeuvonen/keronisengine/tree/main/examples/binance_liquidation_cascade_buyer)
+
+!!! warning "Retired early production strategy — educational reference only"
+    This strategy is one of the earliest, simplest strategies that ran in production on Binance perpetuals, open-sourced as a complete end-to-end reference. Historical edges decay—do **not** run it with real capital without your own research, cost modeling, and out-of-sample validation.
+
+What it demonstrates end to end:
+
+1. **Multi-horizon bar features:** Computes 8 log-return features (`TechnicalAnalysis::log_rocp` over `1, 2, 4, 16, 48, 96, 288, 672` 15-minute bars) directly from `OhlcvDataset`.
+2. **In-process ONNX inference:** Loads the `CASCADE_BUYER` `.onnx` model via `engine.get_model(...)` and scores the 8-element feature vector in `compute_predictions_callback`.
+3. **Production execution lifecycle:** Maps predicted gross return through `MathUtils::power_mapping_with_start_ramp(...)` into a conviction-scaled position size, cancels expired orders (`expires_on_ms`), submits risk-checked `LIMIT` entries via `construct_order`, and exits after a 1-hour minimum hold once predicted return falls below entry.
+
+Run it in one command (trains the Ridge model, exports `model.onnx`, and runs `backtest_runner`):
+
+```bash
+make cascade-backtest
+
+# Or train & backtest out-of-sample on real public Binance Vision 15m futures klines (no API key):
+PYTHON=.venv/bin/python ./examples/binance_liquidation_cascade_buyer/run.sh \
+  --binance --symbol BTCUSDT --train-month 2025-11 --test-month 2025-12
+```
+
+---
+
 ## Binance ONNX Perp
 
 Source: [`src/cpp/packages/strategies/binance_onnx_perp/binance_onnx_perp.cpp`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/strategies/binance_onnx_perp/binance_onnx_perp.cpp)
@@ -178,6 +203,7 @@ A self-contained 5/20 moving-average crossover on 1-minute bars used by `example
 
 ## Bundled reference strategies
 
+- **`binance_liquidation_cascade_buyer`**: Retired early production Binance perpetuals dip/cascade buyer (8 multi-horizon 15m `log_rocp` features → in-process ONNX → sizing ramp, limit expiry, hold-duration exits), with reproducible trainer & backtest in `examples/binance_liquidation_cascade_buyer/`.
 - **`polymarket_digital`**: Polymarket short-dated digital options market making (Binance reference price → fair probability → native Polymarket CLOB execution).
 - **`binance_onnx_perp`**: Binance perpetuals predictive-model strategy (`WindowedTakerFlowSM` → `OnnxModel::predict()` → `Core::StrategyHelpers`).
 - **`cross_venue_arb`**: Cross-venue lead-lag / spread arbitrage between Binance perpetuals and a traded execution venue.
