@@ -17,7 +17,18 @@ if [[ "${KEEP_WORK_DIR:-0}" != "1" ]]; then
 fi
 
 mkdir -p "$WORK_DIR/results"
-PYTHON="${PYTHON:-python3}"
+if [[ -z "${PYTHON:-}" ]]; then
+    if [[ -x "$REPO_ROOT/.venv/bin/python" ]]; then
+        PYTHON="$REPO_ROOT/.venv/bin/python"
+    else
+        PYTHON="python3"
+    fi
+fi
+if ! "$PYTHON" -c "import numpy, pyarrow" >/dev/null 2>&1; then
+    echo "Error: numpy and pyarrow are required (using $PYTHON)." >&2
+    echo "Run: cd $REPO_ROOT && python3 -m venv .venv && .venv/bin/pip install numpy pyarrow" >&2
+    exit 1
+fi
 "$PYTHON" "$SCRIPT_DIR/train.py" "$WORK_DIR" "$@"
 
 DATA_DIR_ROOT="$WORK_DIR" "$RUNNER" "$WORK_DIR/config.json"

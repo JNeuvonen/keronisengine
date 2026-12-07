@@ -10,7 +10,18 @@ if [[ "${KEEP_WORK_DIR:-0}" != "1" ]]; then
 fi
 
 mkdir -p "$WORK_DIR/results"
-PYTHON="${PYTHON:-python3}"
+if [[ -z "${PYTHON:-}" ]]; then
+    if [[ -x "$REPO_ROOT/.venv/bin/python" ]]; then
+        PYTHON="$REPO_ROOT/.venv/bin/python"
+    else
+        PYTHON="python3"
+    fi
+fi
+if ! "$PYTHON" -c "import pyarrow" >/dev/null 2>&1; then
+    echo "Error: pyarrow is required (using $PYTHON)." >&2
+    echo "Run: cd $REPO_ROOT && python3 -m venv .venv && .venv/bin/pip install pyarrow" >&2
+    exit 1
+fi
 "$PYTHON" "$SCRIPT_DIR/generate_sample_data.py" "$WORK_DIR"
 
 DATA_DIR_ROOT="$WORK_DIR" "$RUNNER" "$WORK_DIR/config.json"
