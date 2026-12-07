@@ -93,12 +93,15 @@ What it demonstrates end to end:
 2. **In-process ONNX inference:** Loads the `CASCADE_BUYER` `.onnx` model via `engine.get_model(...)` and scores the 8-element feature vector in `compute_predictions_callback`.
 3. **Production execution lifecycle:** Maps predicted gross return through `MathUtils::power_mapping_with_start_ramp(...)` into a conviction-scaled position size, cancels expired orders (`expires_on_ms`), submits risk-checked `LIMIT` entries via `construct_order`, and exits after a 1-hour minimum hold once predicted return falls below entry.
 
-Run it in one command (trains the Ridge model, exports `model.onnx`, and runs `backtest_runner`):
+Run it in one command:
 
 ```bash
+# Instant offline synthetic cascade demo (trains a Ridge ONNX model locally)
 make cascade-backtest
 
-# Or train on 2023 and backtest strictly out-of-sample from 2024 forwards on real public Binance Vision 15m klines (XRPUSDT, SOLUSDT; no API key):
+# Replay the retired prod ONNX weights (auto-downloaded + SHA-256 verified from
+# release example-models-v1, training cutoff 2024 start) out-of-sample on real
+# public Binance Vision 15m klines (XRPUSDT, SOLUSDT, 2024+ OOS; no API key):
 PYTHON=.venv/bin/python ./examples/binance_liquidation_cascade_buyer/run.sh --binance
 ```
 

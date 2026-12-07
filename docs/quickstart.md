@@ -102,13 +102,14 @@ Output includes periodic NAV/PnL lines and dumps `summary.json`, `trades.json`, 
 
 ### Run the end-to-end ONNX example (`binance_liquidation_cascade_buyer`)
 
-`examples/binance_liquidation_cascade_buyer/` pairs a retired early production strategy ([`binance_liquidation_cascade_buyer.cpp`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/strategies/binance_liquidation_cascade_buyer/binance_liquidation_cascade_buyer.cpp)) with a self-contained Python trainer (`train.py`, requiring only `numpy` + `pyarrow`) that fits an 8-feature Ridge regression model, exports an `.onnx` binary, and runs it through `backtest_runner`:
+`examples/binance_liquidation_cascade_buyer/` pairs a retired early production strategy ([`binance_liquidation_cascade_buyer.cpp`](https://github.com/JNeuvonen/keronisengine/blob/main/src/cpp/packages/strategies/binance_liquidation_cascade_buyer/binance_liquidation_cascade_buyer.cpp)) with pretrained ONNX weights hosted on GitHub Releases (`example-models-v1`, training cutoff: start of 2024, auto-downloaded and SHA-256 verified) plus a zero-extra-dependency trainer (`train.py`, requiring only `numpy` + `pyarrow`):
 
 ```bash
 .venv/bin/pip install numpy pyarrow
 make cascade-backtest
 
-# Or train on 2023 and backtest strictly out-of-sample from 2024 forwards on real public Binance Vision 15m klines (XRPUSDT, SOLUSDT; no API key):
+# Replay the retired prod ONNX weights out-of-sample from 2024 forwards on real
+# public Binance Vision 15m klines (XRPUSDT, SOLUSDT; no API key; pass --train to fit your own):
 PYTHON=.venv/bin/python ./examples/binance_liquidation_cascade_buyer/run.sh --binance
 ```
 

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+import hashlib
 import io
 import json
 import math
@@ -30,6 +31,14 @@ LOOKBACKS = (1, 2, 4, 16, 48, 96, 288, 672)
 INTERVAL_MS = 900_000  # 15m bars
 HORIZON_BARS = 4       # 1h forward return target
 RIDGE_ALPHA = 1e-2
+
+PRETRAINED_MODEL_URL = (
+    "https://github.com/JNeuvonen/keronisengine/releases/download/"
+    "example-models-v1/binance_liquidation_cascade_buyer.onnx"
+)
+PRETRAINED_MODEL_SHA256 = (
+    "aa842281f563f8a4601ef0602833afb80c4e30c31f0dee69c01e33b9e1746174"
+)
 
 
 # ---------------------------------------------------------------------------
@@ -180,6 +189,25 @@ def _cache_dir() -> Path:
     d = base / "keronis_binance_vision"
     d.mkdir(parents=True, exist_ok=True)
     return d
+
+
+def fetch_pretrained_model() -> Path:
+    """Download and SHA-256-verify the pretrained retired-prod ONNX model (cached)."""
+    cache_file = _cache_dir() / "binance_liquidation_cascade_buyer.onnx"
+    if cache_file.is_file():
+        digest = hashlib.sha256(cache_file.read_bytes()).hexdigest()
+        if digest == PRETRAINED_MODEL_SHA256:
+            return cache_file
+    print(f"Downloading pretrained ONNX model from {PRETRAINED_MODEL_URL} ...")
+    with urllib.request.urlopen(PRETRAINED_MODEL_URL, timeout=60) as resp:
+        data = resp.read()
+    digest = hashlib.sha256(data).hexdigest()
+    if digest != PRETRAINED_MODEL_SHA256:
+        raise RuntimeError(
+            f"SHA-256 mismatch for pretrained model: expected {PRETRAINED_MODEL_SHA256}, got {digest}"
+        )
+    cache_file.write_bytes(data)
+    return cache_file
 
 
 def download_binance_vision_month(symbol: str, year_month: str) -> List[Dict[str, float]]:
@@ -357,7 +385,7 @@ def write_backtest_config(
                 "allow_co_strategy_compounding": True,
                 "discretionary_multi_account": False,
                 "needs_to_run_realtime": True,
-                "percentage_max_position": 0.2,
+                "percentage_max_position": 20.0,
                 "nominal_max_position": 0.0,
                 "max_directional_exposure": 1.0,
                 "max_sizing_per_symbol": 0.0,
@@ -437,6 +465,8 @@ def main() -> None:
     parser.add_argument("--train-end", default="2023-12", help="Training end YYYY-MM (with --binance)")
     parser.add_argument("--test-start", default="2024-01", help="Out-of-sample test start YYYY-MM (with --binance)")
     parser.add_argument("--test-end", default="2026-11", help="Out-of-sample test end YYYY-MM (with --binance)")
+    parser.add_argument("--model", type=Path, default=None, help="Use a local .onnx model instead of pretrained/trained")
+    parser.add_argument("--train", action="store_true", help="Train a fresh Ridge ONNX model instead of using the pretrained release weights")
     args = parser.parse_args()
 
     symbols = [s.strip().upper() for s in args.symbols.split(",") if s.strip()]
@@ -444,17 +474,35 @@ def main() -> None:
     model_path = out_dir / "model.onnx"
     out_dir.mkdir(parents=True, exist_ok=True)
 
+    use_pretrained = args.binance and args.model is None and not args.train
+    if use_pretrained:
+        resolved_model = fetch_pretrained_model()
+    elif args.model is not None:
+        resolved_model = args.model.resolve()
+        if not resolved_model.is_file():
+            raise FileNotFoundError(f"Model not found: {resolved_model}")
+    else:
+        resolved_model = None
+
     train_feats_all, train_targets_all = [], []
     test_feats_all, test_targets_all = [], []
     symbol_dirs: List[Tuple[str, Path]] = []
     sim_start_ms = None
     sim_end_ms = None
 
-    train_months = month_range(args.train_start, args.train_end) if args.binance else []
-    test_months = month_range(args.test_start, args.test_end) if args.binance else []
+    # When using an existing/pretrained model, only fetch the single month before test_start for 700-bar warmup
     if args.binance:
+        if resolved_model is not None:
+            ty, tm = map(int, args.test_start.split("-"))
+            wy, wm = (ty - 1, 12) if tm == 1 else (ty, tm - 1)
+            train_months = [f"{wy:04d}-{wm:02d}"]
+        else:
+            train_months = month_range(args.train_start, args.train_end)
+        test_months = month_range(args.test_start, args.test_end)
         print(f"Fetching Binance Vision 15m klines for {','.join(symbols)} "
-              f"(train {args.train_start}..{args.train_end}, OOS {args.test_start}..{args.test_end})...")
+              f"(warmup/train {train_months[0]}..{train_months[-1]}, OOS {args.test_start}..{args.test_end})...")
+    else:
+        train_months, test_months = [], []
 
     for sym_i, symbol in enumerate(symbols):
         if args.binance:
@@ -486,6 +534,12 @@ def main() -> None:
         s_end = int(bars[-1]["kline_close_time_ms"]) + 1
         sim_start_ms = s_start if sim_start_ms is None else min(sim_start_ms, s_start)
         sim_end_ms = s_end if sim_end_ms is None else max(sim_end_ms, s_end)
+
+    if resolved_model is not None:
+        write_backtest_config(out_dir, symbol_dirs, resolved_model, sim_start_ms, sim_end_ms)
+        print(f"Using ONNX model -> {resolved_model} ({resolved_model.stat().st_size} bytes)")
+        print(f"  Symbols   : {', '.join(symbols)}")
+        return
 
     x_train = np.vstack(train_feats_all)
     y_train = np.concatenate(train_targets_all)
